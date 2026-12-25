@@ -10,6 +10,7 @@ Zwei Teile, ein Server (Node.js ohne Abhängigkeiten):
 ```bash
 npm start          # http://localhost:8080/
 npm run dev        # mit Auto-Neustart bei Code-Änderungen
+ddev start         # alternativ in Docker, mit Auto-Neustart: https://flightradar.ddev.site
 ```
 
 * **Live-Karte:** `http://localhost:8080/`

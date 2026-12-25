@@ -1,0 +1,5 @@
+# Server im Heimnetz erreichbar: http://<IP des Rechners>:8080/
+services:
+  web:
+    ports:
+      - "0.0.0.0:8080:8080"

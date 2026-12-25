@@ -1,0 +1,16 @@
+name: flightradar
+type: generic
+docroot: ""
+webserver_type: generic
+nodejs_version: "24"
+omit_containers: [db]
+web_extra_daemons:
+  - name: flugradar
+    # PORT fest, damit ein abweichender Wert in .env den Router nicht ins Leere laufen lässt
+    command: "PORT=8080 npm run dev"
+    directory: /var/www/html
+web_extra_exposed_ports:
+  - name: flugradar
+    container_port: 8080
+    http_port: 80
+    https_port: 443
