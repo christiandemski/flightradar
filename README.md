@@ -33,6 +33,15 @@ ddev start         # alternativ in Docker, mit Auto-Neustart: https://flightrada
 * **Filter:** Flugzeugklassen, FLARM, am Boden, nur Militär, nur bei FR24 gesperrte, Höhenbereich. Einheiten metrisch oder Luftfahrt.
 * Einstellungen und Kartenausschnitt merkt sich der Browser. Die Ansicht funktioniert auch auf dem Handy.
 
+### Als App auf dem Handy
+
+Die Live-Karte lässt sich installieren und läuft dann im eigenen Fenster ohne Browserleiste. Dafür muss der Server per HTTPS erreichbar sein.
+
+* **Android (Chrome):** Menü ⋮ → „Zum Startbildschirm hinzufügen“ → „Installieren“
+* **iPhone (Safari):** Teilen → „Zum Home-Bildschirm“. Die App hat dort eigene Cookies: einmal neu anmelden, Favoriten aus Safari werden nicht übernommen.
+
+Ohne Internet zeigt die App nichts an, es gibt keinen Offline-Modus.
+
 Die Datenquellen fragen im Umkreis von höchstens 250 NM (ca. 460 km) ab. Ist der Ausschnitt größer, markiert ein gestrichelter Kreis den abgedeckten Bereich. Nutzer mit ähnlichem Ausschnitt teilen sich ein Abfragegebiet, insgesamt höchstens 6 Gebiete gleichzeitig. Abfragen an adsb.fi laufen gedrosselt (höchstens 1 pro Sekunde).
 
 ## Bildschirme: Ansichten & Designs

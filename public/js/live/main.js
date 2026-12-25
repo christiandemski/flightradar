@@ -120,6 +120,8 @@ async function poll() {
       pollTimer = setTimeout(poll, POLL_MS);
       return;
     }
+    // Anmeldung abgelaufen: die installierte App hat keinen Neu-laden-Knopf
+    if (res.status === 401) return location.assign(`/login?next=${encodeURIComponent(location.pathname)}${location.hash}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (offline) { offline = false; toast('Wieder verbunden', 2000); }
     apply(await res.json());

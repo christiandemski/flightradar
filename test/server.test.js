@@ -47,6 +47,11 @@ test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', a
   assert.equal((await call('/admin')).headers.location, '/login?next=%2Fadmin');
   assert.equal(fs.readdirSync('public').some(n => n.endsWith('.html')), false, 'Seiten gehören nach pages/: Passenger liefert public/*.html ohne Login aus');
 
+  // PWA: Manifest und Icons müssen ohne Anmeldung ladbar sein
+  const manifest = await call('/manifest.webmanifest');
+  assert.equal(manifest.headers['content-type'], 'application/manifest+json');
+  for (const i of JSON.parse(manifest.body).icons) assert.equal((await call(i.src)).headers['content-type'], 'image/png', i.src);
+
   const preview = `/api/aircraft?screen=beispiel&preview=${encodeURIComponent('{"lat":1,"lon":2}')}`;
   const loginRes = await call('/api/login', { method: 'POST', headers: json, body: '{"password":"x"}' });
   const cookie = loginRes.headers['set-cookie'][0].split(';')[0];

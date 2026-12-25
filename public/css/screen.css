@@ -53,7 +53,7 @@ body.nocursor, body.nocursor * { cursor: none !important; }
 }
 .theme-phosphor { font-size: 1.15em; }
 
-#app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; height: 100dvh; padding: .6rem .9rem; gap: .6rem; }
+#app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; height: 100dvh; padding: max(.6rem, env(safe-area-inset-top)) max(.9rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.9rem, env(safe-area-inset-left)); gap: .6rem; }
 .muted { color: var(--muted); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 h3 { margin: 0 0 .5rem; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }

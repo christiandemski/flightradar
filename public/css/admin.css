@@ -48,6 +48,7 @@ legend { padding: 0 .4rem; color: var(--muted); font-size: .78rem; letter-spacin
 label, .lbl { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
 label.check { flex-direction: row; align-items: center; gap: .5rem; color: var(--text); }
 input, select { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; min-width: 0; }
+@media (pointer: coarse) { input, select { font-size: 16px; } } /* darunter zoomt iOS beim Antippen hinein */
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input[type=range] { padding: 0; accent-color: var(--accent); }
 input[type=checkbox] { flex: none; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
