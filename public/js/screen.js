@@ -110,16 +110,18 @@ function applyView() {
 // Tastatur: 1–5 Ansicht wählen, 0 = wie konfiguriert, F = Vollbild, A = Test-Alarm; Klick auf Kopfzeile = nächste Ansicht
 const ORDER = ['radar', 'map', 'info', 'board', 'sky'];
 addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') alerts.close();
   if (e.key === 'a' || e.key === 'A') alerts.test();
   if (e.key >= '1' && e.key <= '5') { manualView = ORDER[+e.key - 1]; applyView(); toast(VIEW_NAMES[manualView]); }
   if (e.key === '0') { manualView = null; applyView(); toast('Automatisch'); }
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
 });
 $('hdr').addEventListener('click', () => {
-  const i = ORDER.indexOf(current.name);
-  manualView = ORDER[(i + 1) % ORDER.length];
+  // nach der letzten Ansicht zurück zur eingestellten
+  manualView = manualView ? ORDER[ORDER.indexOf(manualView) + 1] || null : ORDER.find(v => v !== current.name);
   applyView();
-  toast(VIEW_NAMES[manualView]);
+  toast(manualView ? VIEW_NAMES[manualView] : 'Automatisch (wie eingestellt)');
 });
 viewEl.addEventListener('dblclick', toggleFullscreen);
 function toggleFullscreen() {
@@ -128,12 +130,13 @@ function toggleFullscreen() {
 }
 
 let toastTimer;
+/** ms = 0 → bleibt stehen */
 function toast(msg, ms = 1800) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  if (ms) toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // ---------- Konfiguration (kommt bei jeder Abfrage mit → Änderungen wirken sofort) ----------
@@ -175,7 +178,7 @@ function pickFocus() {
 }
 
 // ---------- Datenabfrage ----------
-let failCount = 0;
+let failCount = 0, lastOk = null;
 let pollTimer = null;
 let pollSeq = 0;
 
@@ -199,12 +202,14 @@ async function poll() {
     const r = await fetch(`/api/aircraft?screen=${encodeURIComponent(screenId)}${draft ? `&preview=${encodeURIComponent(draft)}` : ''}`);
     if (seq !== pollSeq) return; // inzwischen neuere Abfrage gestartet
     if (r.status === 404) {
-      viewEl.innerHTML = `<div class="empty">Bildschirm „${esc(screenId)}“ nicht gefunden.<br><a href="/">Zur Verwaltung</a></div>`;
+      viewEl.innerHTML = `<div class="empty"><p>Bildschirm „${esc(screenId)}“ nicht gefunden.<br><a href="/admin">Zur Verwaltung</a></p></div>`;
       pollTimer = setTimeout(poll, 15000);
       return;
     }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     if (seq !== pollSeq) return;
+    if (failCount > 1) toast('Wieder verbunden');
     ctx.offset = j.serverTime - Date.now();
     ctx.aircraft = j.aircraft;
     ctx.sources = j.sources;
@@ -215,10 +220,14 @@ async function poll() {
     current.inst?.update();
     alerts.check();
     failCount = 0;
+    lastOk = new Date();
     delay = j.screen.refreshSec * 1000;
   } catch {
     failCount++;
-    if (failCount > 1) toast('Keine Verbindung zum Server …', 4000);
+    if (failCount > 1) { // bleibt stehen: die Anzeige ist nicht mehr aktuell
+      toast(`Keine Verbindung zum Server${lastOk ? ` – Stand ${lastOk.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : ''}`, 0);
+      for (const el of document.querySelectorAll('#fSources .src')) el.className = 'src err';
+    }
     delay = Math.min(30000, 3000 * failCount);
   }
   if (seq === pollSeq) pollTimer = setTimeout(poll, delay);

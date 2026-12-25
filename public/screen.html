@@ -11,8 +11,8 @@
 </head>
 <body class="theme-nacht">
   <div id="app">
-    <header id="hdr">
-      <div class="h-left"><span id="hName"></span><span id="hLabel"></span></div>
+    <header id="hdr" title="Antippen: nächste Ansicht">
+      <div class="h-left"><h1 id="hName"></h1><span id="hLabel"></span></div>
       <div class="h-mid" id="hCount"></div>
       <div class="h-right"><span id="hWeather"></span><span id="hClock"></span></div>
     </header>
@@ -23,8 +23,9 @@
     </footer>
   </div>
   <div id="dim"></div>
-  <div id="toast"></div>
+  <div id="toast" role="status"></div>
   <div id="alert"></div>
+  <div id="alertText" class="sr" role="alert"></div>
   <script type="module" src="/js/screen.js"></script>
 </body>
 </html>

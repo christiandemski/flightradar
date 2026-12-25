@@ -21,7 +21,7 @@ export function create(el, ctx) {
     <aside class="side card"><h3>In der Nähe</h3><ol class="near"></ol></aside>`;
   const mapEl = el.querySelector('.map');
   const nearEl = el.querySelector('.near');
-  let map, L, timer, alive = true;
+  let map, L, timer, ro, alive = true;
   const markers = new Map(); // id -> { m, trail }
 
   const theme = {
@@ -45,7 +45,8 @@ export function create(el, ctx) {
     L.circleMarker([s.lat, s.lon], { radius: 6, color: theme.accent, fillColor: theme.accent, fillOpacity: 1, weight: 2 }).addTo(map);
     const fit = () => { map.invalidateSize(); map.fitBounds(outer.getBounds(), { padding: [10, 10] }); };
     fit();
-    new ResizeObserver(fit).observe(mapEl);
+    ro = new ResizeObserver(fit);
+    ro.observe(mapEl);
     sync();
     timer = setInterval(move, 1000);
   }).catch(err => {
@@ -109,6 +110,7 @@ export function create(el, ctx) {
     unmount() {
       alive = false;
       clearInterval(timer);
+      ro?.disconnect();
       map?.remove();
     },
   };

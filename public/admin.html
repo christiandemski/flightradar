@@ -17,6 +17,8 @@
     </div>
   </header>
 
+  <div id="notice" class="notice" role="alert" hidden></div>
+
   <main class="layout">
     <section>
       <ul id="list" class="screens"></ul>
@@ -57,7 +59,7 @@
             <label>Länge <input name="lon" type="number" step="any" required></label>
             <label>Umkreis <span class="out" data-for="radiusKm"></span><input name="radiusKm" type="range" min="5" max="250" step="5"></label>
           </div>
-          <p id="geoMsg" class="hint"></p>
+          <p id="geoMsg" class="hint" role="status"></p>
         </fieldset>
 
         <fieldset>
@@ -65,7 +67,7 @@
           <div class="choices" id="viewChoices"></div>
           <div id="rotateBox" class="row sub">
             <div class="grow"><span class="lbl">Ansichten im Wechsel</span><div class="checks" id="rotateChoices"></div></div>
-            <label>Wechsel alle <input name="rotateSeconds" type="number" min="5" max="3600"> s</label>
+            <label>Wechsel alle … Sekunden <input name="rotateSeconds" type="number" min="5" max="3600"></label>
           </div>
           <span class="lbl">Design</span>
           <div class="choices themes" id="themeChoices"></div>
@@ -73,6 +75,7 @@
             <label>Einheiten
               <select name="units"><option value="metric">Metrisch (m, km/h, km)</option><option value="aviation">Luftfahrt (ft/FL, kt, NM)</option></select>
             </label>
+            <label>Aktualisierung alle … Sekunden <input name="refreshSec" type="number" min="2" max="60"></label>
             <label class="check"><input type="checkbox" name="showSweep"> Radarstrahl animieren</label>
             <label class="check"><input type="checkbox" name="showLogos"> Airline-Logos anzeigen</label>
           </div>
@@ -119,7 +122,7 @@
             </div>
             <label class="check"><input type="checkbox" name="alerts.sound"> Gong abspielen</label>
             <label class="check"><input type="checkbox" name="alerts.wake"> Nachtdimmung während des Alarms aufheben</label>
-            <div class="row"><button type="button" id="testAlertBtn" class="btn">Test-Alarm in der Vorschau</button><span class="hint">Vorher speichern. Notfälle melden sich im ganzen Anzeige-Umkreis.</span></div>
+            <div class="row"><button type="button" id="testAlertBtn" class="btn">Test-Alarm in der Vorschau</button><span class="hint">Notfälle melden sich im ganzen Anzeige-Umkreis.</span></div>
           </div>
         </fieldset>
 
@@ -129,6 +132,7 @@
             <label>Mindesthöhe (ft) <input name="minAltFt" type="number" min="0" step="500"></label>
             <label>Maximalhöhe (ft) <input name="maxAltFt" type="number" min="0" step="1000"></label>
           </div>
+          <p class="hint">1.000 ft sind rund 300 m.</p>
           <label class="check"><input type="checkbox" name="hideGround"> Flugzeuge am Boden ausblenden</label>
           <label class="check"><input type="checkbox" name="showOgn"> Segelflieger, UL &amp; Kleinflugzeuge via FLARM/OGN anzeigen</label>
         </fieldset>
@@ -142,18 +146,17 @@
             <label>von <input name="dimFrom" type="time"></label>
             <label>bis <input name="dimTo" type="time"></label>
             <label>Helligkeit beim Abdunkeln <span class="out" data-for="dimLevel" data-pct></span><input name="dimLevel" type="range" min="0.05" max="1" step="0.05"></label>
-            <label>Aktualisierung <input name="refreshSec" type="number" min="2" max="60"> s</label>
           </div>
         </fieldset>
 
         <div class="save-row">
-          <span id="saveMsg" class="hint"></span>
+          <span id="saveMsg" class="hint" role="status"></span>
           <button class="primary" type="submit">Speichern</button>
         </div>
       </form>
 
       <div class="preview">
-        <div class="pv-head"><span class="lbl">Vorschau (16:10)</span><span class="hint">Tasten im Bildschirm: 1–5 Ansicht · 0 automatisch · F Vollbild · A Test-Alarm</span></div>
+        <div class="pv-head"><span class="lbl">Vorschau (16:10)</span><span class="hint">Am Bildschirm: Kopfzeile antippen = nächste Ansicht · doppelt tippen = Vollbild · Tasten 1–5 Ansicht, 0 automatisch, F Vollbild, A Test-Alarm</span></div>
         <div class="pv-frame"><iframe id="preview" title="Vorschau"></iframe></div>
       </div>
     </section>

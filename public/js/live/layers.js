@@ -65,25 +65,24 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
         m.on('click', e => {
           const hit = app.hitAircraft(e.containerPoint);
           if (hit) return app.select(hit);
-          openAirport(a, m);
+          openAirport(a);
         });
         apLayer.addLayer(m);
       }
     } catch { /* Flughäfen später erneut */ }
   }
 
-  function openAirport(a, m) {
+  function openAirport(a) {
     const size = { 3: 'Großer Flughafen', 2: 'Flughafen', 1: 'Flugplatz' }[a.size];
     const elev = a.elevFt != null ? (settings.units === 'aviation' ? `${a.elevFt} ft` : `${Math.round(a.elevFt * 0.3048)} m`) : '';
     const html = `<div class="apop"><h3>${esc(a.name)}</h3>
       <div class="codes">${[a.iata, a.icao].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="muted">${esc([a.city, a.country].filter(Boolean).join(', '))}${elev ? ` · Höhe ${elev}` : ''} · ${size}</div>
       <div class="metar">${a.icao ? '<pre>METAR wird geladen …</pre>' : ''}</div></div>`;
-    m.bindPopup(html, { maxWidth: 320 }).openPopup();
-    m.off('popupclose').on('popupclose', () => m.unbindPopup());
+    const popup = L.popup({ maxWidth: 320 }).setLatLng([a.lat, a.lon]).setContent(html).openOn(map);
     if (!a.icao) return;
     fetch(`/api/metar?icao=${a.icao}`).then(r => r.json()).then(({ metar }) => {
-      const el = m.getPopup()?.getElement()?.querySelector('.metar');
+      const el = popup.getElement()?.querySelector('.metar');
       if (!el) return;
       el.innerHTML = metar
         ? `<pre>${metar.cat ? `<span class="cat cat-${esc(metar.cat)}">${esc(metar.cat)}</span>  ` : ''}${esc(metar.raw)}</pre>`
@@ -194,7 +193,7 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
       ${openaipKey ? chk('overlays.airspace', 'Lufträume', 'openAIP') : ''}
       ${chk('labels', 'Beschriftungen', 'Rufzeichen, ab Zoomstufe 9 mit Höhe und Typ')}
       <h4>Einheiten</h4>
-      <div class="seg" id="units"><button type="button" data-u="metric" class="${settings.units === 'metric' ? 'on' : ''}">Metrisch (m, km/h)</button><button type="button" data-u="aviation" class="${settings.units === 'aviation' ? 'on' : ''}">Luftfahrt (ft, kt)</button></div>
+      <div class="seg" id="units"><button type="button" data-u="metric" aria-pressed="${settings.units === 'metric'}" class="${settings.units === 'metric' ? 'on' : ''}">Metrisch (m, km/h)</button><button type="button" data-u="aviation" aria-pressed="${settings.units === 'aviation'}" class="${settings.units === 'aviation' ? 'on' : ''}">Luftfahrt (ft, kt)</button></div>
       <h4>Filter</h4>
       ${chk('filter.airliner', 'Verkehrs- und Geschäftsflugzeuge')}
       ${chk('filter.light', 'Kleinflugzeuge')}
@@ -221,7 +220,7 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
     if (t.dataset.alt) {
       settings.filter[t.dataset.alt] = Number(t.value);
       if (settings.filter.minAlt > settings.filter.maxAlt) settings.filter[t.dataset.alt === 'minAlt' ? 'maxAlt' : 'minAlt'] = Number(t.value);
-      save(); render(); return onFilter();
+      save(); render(); sheet.querySelector(`[data-alt=${t.dataset.alt}]`).focus(); return onFilter();
     }
     const path = t.dataset.path;
     if (!path) return;
@@ -235,20 +234,23 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
   });
   sheet.addEventListener('click', e => {
     const u = e.target.closest('[data-u]');
-    if (u) { settings.units = u.dataset.u; save(); render(); onUnits(); }
-    if (e.target.id === 'resetFilter') { settings.filter = structuredClone(DEFAULTS.filter); save(); render(); onFilter(); }
+    if (u) { settings.units = u.dataset.u; save(); render(); sheet.querySelector(`[data-u=${settings.units}]`).focus(); onUnits(); }
+    if (e.target.id === 'resetFilter') { settings.filter = structuredClone(DEFAULTS.filter); save(); render(); sheet.querySelector('#resetFilter').focus(); onFilter(); }
   });
   const toggle = open => {
     sheet.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
-    if (open) { app.closeSheets?.('layers'); render(); }
+    if (open) { app.closeSheets?.('layers'); render(); sheet.focus(); }
   };
   btn.addEventListener('click', () => toggle(sheet.hidden));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) toggle(false); });
   map.on('click', () => toggle(false));
 
   setBase(settings.base);
   applyOverlays();
   dot.hidden = !filterActive();
-  return { close: () => toggle(false) };
+  return {
+    close(focus) { const was = !sheet.hidden; toggle(false); if (was && focus) btn.focus(); return was; },
+    syncDot() { dot.hidden = !filterActive(); },
+    openAirport,
+  };
 }

@@ -1,4 +1,4 @@
-import { ICONS, altColor, cssVar, extrapolate, labelOf, nearListHtml, typeShort, logoFor, drawLogo } from '../common.js';
+import { ICONS, altColor, cssVar, extrapolate, labelOf, nearListHtml, typeShort, logoFor, drawLogo, reducedMotion } from '../common.js';
 
 const NICE = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200];
 const CARD = { 0: 'N', 90: 'O', 180: 'S', 270: 'W' };
@@ -7,7 +7,7 @@ const paths = Object.fromEntries(Object.entries(ICONS).map(([k, v]) => [k, new P
 
 export function create(el, ctx) {
   el.innerHTML = `
-    <div class="radar-wrap"><canvas></canvas></div>
+    <div class="radar-wrap"><canvas role="img" aria-label="Radarschirm mit den Flugzeugen im Umkreis, als Text in der Liste daneben"></canvas></div>
     <aside class="side card"><h3>In der Nähe</h3><ol class="near"></ol></aside>`;
   const wrap = el.querySelector('.radar-wrap');
   const canvas = el.querySelector('canvas');
@@ -104,7 +104,7 @@ export function create(el, ctx) {
     }
 
     // Radarstrahl
-    if (s.showSweep && g.createConicGradient) {
+    if (s.showSweep && !reducedMotion.matches && g.createConicGradient) {
       const ang = ((t / 1000) * (Math.PI * 2)) / 6;
       const wedge = 0.9;
       const cg = g.createConicGradient(ang - Math.PI / 2 - wedge, cx, cy);

@@ -30,7 +30,7 @@ const STARS = (() => { const r = rng(42); return Array.from({ length: 140 }, () 
 const HILLS = (() => { const r = rng(7); const pts = []; let v = 0.5; for (let i = 0; i <= 120; i++) { v += (r() - 0.5) * 0.25; v = Math.min(1, Math.max(0, v)); pts.push(v); } return pts; })();
 
 export function create(el, ctx) {
-  el.innerHTML = '<div class="sky-wrap"><canvas></canvas><div class="sky-note"></div></div>';
+  el.innerHTML = '<div class="sky-wrap"><canvas role="img" aria-label="Himmelsblick mit den sichtbaren Flugzeugen"></canvas><div class="sky-note"></div></div>';
   const wrap = el.querySelector('.sky-wrap');
   const canvas = el.querySelector('canvas');
   const note = el.querySelector('.sky-note');
@@ -147,7 +147,8 @@ export function create(el, ctx) {
       if (a % 30 === 0 || major) {
         const lbl = major ? COMPASS_SHORT[a / 22.5] : `${a}°`;
         g.font = `${major ? 700 : 400} ${fs * (major ? 1.05 : 0.75)}px ${theme.font}`;
-        g.fillStyle = major ? theme.text : theme.muted;
+        // der Boden ist im echten Himmel immer dunkel, auch im hellen Design
+        g.fillStyle = theme.mode === 'real' ? (major ? '#fff' : '#b8c4d8') : major ? theme.text : theme.muted;
         g.fillText(lbl, x, horizon + fs * 0.9);
       }
     }

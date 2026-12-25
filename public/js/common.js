@@ -1,5 +1,7 @@
 // Gemeinsame Helfer für alle Ansichten
 
+export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
 // fehlende Logos (<img data-fallback="✈">) durch ein Zeichen ersetzen; Inline-onerror verbietet die CSP
 document.addEventListener('error', e => {
   if (e.target.dataset?.fallback) e.target.replaceWith(e.target.dataset.fallback);
@@ -27,7 +29,7 @@ export function makeFmt(units) {
       return `${de(Math.round((ft * 0.3048) / 10) * 10)} m`;
     },
     altShort(ft, ground) {
-      if (ground) return 'GND';
+      if (ground) return 'Boden';
       if (ft == null) return '';
       return avi ? `FL${Math.round(ft / 100)}` : `${de(Math.round((ft * 0.3048) / 100) * 100)}m`;
     },
@@ -43,7 +45,7 @@ export function makeFmt(units) {
     },
     vr(fpm) {
       if (fpm == null) return '–';
-      if (Math.abs(fpm) < 100) return 'level';
+      if (Math.abs(fpm) < 100) return 'gleichbleibend';
       return avi ? `${fpm > 0 ? '+' : ''}${de(Math.round(fpm / 50) * 50)} ft/min` : `${fpm > 0 ? '+' : ''}${de(fpm * 0.00508, 1)} m/s`;
     },
   };
@@ -122,7 +124,7 @@ export function altColor(ft, ground, mode, fallback) {
     const [a0, h0] = HUE_STOPS[i], [a1, h1] = HUE_STOPS[i + 1];
     if (ft <= a1) { h = h0 + ((Math.max(ft, a0) - a0) / (a1 - a0)) * (h1 - h0); break; }
   }
-  return mode === 'alt-dark' ? `hsl(${h} 80% 38%)` : `hsl(${h} 85% 60%)`;
+  return mode === 'alt-dark' ? `hsl(${h} 80% 38%)` : `hsl(${h} 85% ${h > 215 && h < 290 ? 72 : 60}%)`; // Violett wäre auf dunklem Grund sonst kaum zu sehen
 }
 
 // Icons (SVG-Pfade, Nase zeigt nach oben, Mitte 0/0, ca. 32×32)
@@ -160,7 +162,9 @@ export function routeShort(det) {
 /** Liste "In der Nähe" – wird von Radar, Karte und Info genutzt */
 export function nearListHtml(ctx, list, { skipId } = {}) {
   const fmt = ctx.fmt;
-  return list.filter(a => a.id !== skipId).map(ac => {
+  const shown = list.filter(a => a.id !== skipId);
+  if (!shown.length) return `<li class="none">${skipId ? 'Keine weiteren Flugzeuge' : 'Gerade kein Flugzeug im Umkreis'}</li>`;
+  return shown.map(ac => {
     const det = ctx.details(ac);
     const al = det?.route?.airline?.name || airlineName(airlineOf(ac)) || CLS_LABEL[ac.cls] || '';
     const rt = routeShort(det);

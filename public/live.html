@@ -9,13 +9,14 @@
   <link rel="stylesheet" href="/css/live.css">
 </head>
 <body>
-  <div id="map"></div>
+  <h1 class="sr">Flugradar Live-Karte</h1>
+  <div id="map" role="region" aria-label="Karte"></div>
 
   <header class="topbar">
     <a class="brand" href="/" title="Flugradar Live">✈<span>Flugradar</span></a>
     <div class="search" id="search">
-      <input id="q" type="search" placeholder="Flug, Rufzeichen, Kennzeichen, Typ oder Flughafen" autocomplete="off" spellcheck="false" aria-label="Suche">
-      <ul id="results" class="results" role="listbox" hidden></ul>
+      <input id="q" type="search" placeholder="Flug, Rufzeichen, Kennzeichen, Typ oder Flughafen" autocomplete="off" spellcheck="false" aria-label="Suche" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+      <ul id="results" class="results" role="listbox" aria-label="Suchergebnisse" hidden></ul>
     </div>
     <div class="top-actions">
       <button id="btnFavs" class="tbtn" title="Favoriten – gespeicherte Flüge" aria-expanded="false">
@@ -33,11 +34,11 @@
     </div>
   </header>
 
-  <aside id="layers" class="sheet layers" hidden></aside>
-  <aside id="favs" class="sheet layers favs" hidden></aside>
-  <aside id="panel" class="panel" hidden></aside>
+  <aside id="layers" class="sheet layers" aria-label="Karten, Ebenen und Filter" tabindex="-1" hidden></aside>
+  <aside id="favs" class="sheet layers favs" aria-label="Favoriten" tabindex="-1" hidden></aside>
+  <aside id="panel" class="panel" aria-label="Flugzeugdetails" hidden></aside>
 
-  <div id="banner" class="banner" hidden></div>
+  <div role="status"><div id="banner" class="banner" hidden></div></div>
   <div id="hover" class="hover" hidden></div>
 
   <footer class="statusbar">

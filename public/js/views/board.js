@@ -8,7 +8,7 @@ const COLS = [
 export function create(el, ctx) {
   const logos = !!ctx.screen?.showLogos;
   const logoCol = c => (logos && c === 1 ? '<span class="blogo"></span>' : '');
-  el.innerHTML = `<div class="board"><div class="brow bhead">${COLS.map(([n, w], c) => `${logoCol(c)}<span class="bc" style="--w:${w}">${n}</span>`).join('')}</div><div class="brows"></div></div>`;
+  el.innerHTML = `<div class="board"><div class="brow bhead">${COLS.map(([n, w], c) => `${logoCol(c)}<span class="bc c${c}" style="--w:${w}">${n}</span>`).join('')}</div><div class="brows"></div></div>`;
   const rowsEl = el.querySelector('.brows');
   const prev = new Map(); // "row:col" -> text
 
@@ -34,6 +34,7 @@ export function create(el, ctx) {
     const rowH = parseFloat(getComputedStyle(el).fontSize) * 2.4;
     const n = Math.max(3, Math.floor(rowsEl.clientHeight / rowH) || 10);
     const list = ctx.aircraft.filter(a => !a.onGround).slice(0, n);
+    if (!list.length) { rowsEl.innerHTML = '<div class="empty">Gerade kein Flugzeug im Umkreis</div>'; prev.clear(); return; }
     let html = '';
     for (let i = 0; i < n; i++) {
       const ac = list[i];
@@ -46,7 +47,7 @@ export function create(el, ctx) {
         const changed = prev.has(key) && prev.get(key) !== text;
         prev.set(key, text);
         if (logos && c === 1) html += `<span class="blogo">${ac ? logoHtml(ctx, ac) : ''}</span>`;
-        html += `<span class="bc${changed ? ' flip' : ''}" style="--w:${w}">${[...text].map(ch => `<i>${ch === ' ' ? '&nbsp;' : ch.replace('<', '&lt;')}</i>`).join('')}</span>`;
+        html += `<span class="bc c${c}${changed ? ' flip' : ''}" style="--w:${w}">${[...text].map(ch => `<i>${ch === ' ' ? '&nbsp;' : ch.replace('<', '&lt;')}</i>`).join('')}</span>`;
       });
       html += '</div>';
     }

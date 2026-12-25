@@ -22,6 +22,7 @@ export function createFavorites(app, { onChange }) {
         const j = await (await fetch(`/api/watch?q=${encodeURIComponent(list.map(f => f.q).join(','))}`)).json();
         favState.ids = new Set();
         for (const r of j.results) {
+          if (r.busy) continue; // Suche überlastet: nächstes Mal
           status.set(norm(r.q), { ac: r.ac, checked: Date.now() });
           if (r.ac) favState.ids.add(r.ac.id);
         }
@@ -62,20 +63,26 @@ export function createFavorites(app, { onChange }) {
       const icao = ac ? airlineOf(ac) : null;
       return `<li class="fav ${ac ? 'on' : ''}" data-i="${i}">
         <span class="ic">${icao ? `<img src="/api/logo/${icao}" alt="" data-fallback="★">` : '★'}</span>
-        <span class="main"><span class="t1">${esc(f.q)}${f.note ? ` <small>${esc(f.note)}</small>` : ''}</span><span class="t2">${line}</span></span>
-        <button class="icon-btn sm" data-share="${i}" title="Link teilen" aria-label="Link teilen">↗</button>
-        <button class="icon-btn sm" data-del="${i}" title="Entfernen" aria-label="Entfernen">✕</button></li>`;
+        <button type="button" class="main"><span class="t1">${esc(f.q)}${f.note ? ` <small>${esc(f.note)}</small>` : ''}</span><span class="t2">${line}</span></button>
+        <button class="icon-btn sm" data-share="${i}" title="Link teilen" aria-label="Link zu ${esc(f.q)} teilen">↗</button>
+        <button class="icon-btn sm" data-del="${i}" title="Entfernen" aria-label="${esc(f.q)} entfernen">✕</button></li>`;
     }).join('');
-    sheet.innerHTML = `
+    // Formular nur einmal aufbauen: Eingaben und Fokus überstehen die regelmäßige Aktualisierung der Liste
+    if (!sheet.firstElementChild) sheet.innerHTML = `
       <h4>Favoriten</h4>
       <form class="fav-add" id="favForm" autocomplete="off">
         <input name="q" placeholder="Flugnummer, Rufzeichen oder Kennzeichen" maxlength="20" required aria-label="Flug">
         <input name="note" placeholder="Notiz, z. B. Anna nach New York" maxlength="40" aria-label="Notiz">
         <button class="btn" type="submit">Hinzufügen</button>
       </form>
-      ${settings.favorites.length ? `<ul class="favlist">${items}</ul>` : '<p class="muted small">Noch keine Favoriten. Flüge kannst du auch im Detail-Panel mit ☆ merken.</p>'}
-      <label class="opt"><input type="checkbox" id="onlyFav" ${settings.filter.onlyFav ? 'checked' : ''}><span>Nur Favoriten auf der Karte zeigen</span></label>
+      <div data-x="list"></div>
+      <label class="opt"><input type="checkbox" id="onlyFav"><span>Nur Favoriten auf der Karte zeigen</span></label>
       <p class="muted small">Gespeichert in diesem Browser. Flüge werden weltweit gesucht, auch außerhalb des Kartenausschnitts.</p>`;
+    const box = sheet.querySelector('[data-x=list]');
+    const at = box.contains(document.activeElement) ? [...box.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+    box.innerHTML = settings.favorites.length ? `<ul class="favlist">${items}</ul>` : '<p class="muted small">Noch keine Favoriten. Flüge kannst du auch im Detail-Panel mit ☆ merken.</p>';
+    if (at >= 0) box.querySelectorAll('button')[at]?.focus();
+    sheet.querySelector('#onlyFav').checked = settings.filter.onlyFav;
   }
 
   function add(q, note = '') {
@@ -101,12 +108,22 @@ export function createFavorites(app, { onChange }) {
   sheet.addEventListener('submit', e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    if (add(String(fd.get('q')), String(fd.get('note') || ''))) render();
-    else e.target.elements.q.select();
+    if (add(String(fd.get('q')), String(fd.get('note') || ''))) { e.target.reset(); render(); e.target.elements.q.focus(); }
+    else {
+      e.target.elements.q.select();
+      app.toast(String(fd.get('q')).trim().length < 2 ? 'Bitte mindestens zwei Zeichen eingeben' : 'Der Flug steht schon in den Favoriten');
+    }
   });
   sheet.addEventListener('click', e => {
     const del = e.target.closest('[data-del]');
-    if (del) { remove(settings.favorites[Number(del.dataset.del)].q); return; }
+    if (del) {
+      const f = settings.favorites[Number(del.dataset.del)];
+      if (f.note && !confirm(`${f.q} (${f.note}) aus den Favoriten entfernen?`)) return;
+      remove(f.q);
+      render();
+      sheet.querySelector('[name=q]').focus();
+      return;
+    }
     const sh = e.target.closest('[data-share]');
     if (sh) { const f = settings.favorites[Number(sh.dataset.share)]; app.share(f.q, f.note ? `Flug ${f.q} (${f.note})` : `Flug ${f.q}`, sh); return; }
     const li = e.target.closest('li.fav');
@@ -124,11 +141,10 @@ export function createFavorites(app, { onChange }) {
   const toggle = open => {
     sheet.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
-    if (open) { app.closeSheets?.('favs'); render(); }
+    if (open) { app.closeSheets?.('favs'); render(); sheet.focus(); }
   };
   btn.addEventListener('click', () => toggle(sheet.hidden));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) toggle(false); });
-  setInterval(() => { if (!sheet.hidden && !sheet.contains(document.activeElement)) render(); }, 5000);
+  setInterval(() => { if (!sheet.hidden) render(); }, 5000);
 
   refresh();
   return {
@@ -141,7 +157,8 @@ export function createFavorites(app, { onChange }) {
       const f = settings.favorites.find(x => keys.includes(norm(x.q)) || (status.get(norm(x.q))?.ac?.id === ac.id));
       return f ? f.q : null;
     },
-    close: () => toggle(false),
+    /** liefert, ob das Menü offen war */
+    close(focus) { const was = !sheet.hidden; toggle(false); if (was && focus) btn.focus(); return was; },
     refresh,
   };
 }

@@ -42,6 +42,7 @@ export function matchRules(ac, cfg) {
 
 export function createAlerts(ctx, { onActive }) {
   const el = document.getElementById('alert');
+  const spoken = document.getElementById('alertText'); // Ansage für Screenreader, nur bei neuem Alarm
   const seen = new Map(); // id -> Zeitpunkt des letzten Alarms
   const queue = [];
   let showing = null;
@@ -82,7 +83,7 @@ export function createAlerts(ctx, { onActive }) {
     const route = r?.origin && r?.destination ? `${r.origin.iata || r.origin.icao} → ${r.destination.iata || r.destination.icao}` : '';
     const airline = r?.airline?.name || airlineName(airlineOf(live)) || '';
     const emergency = hits.some(h => h.rule === 'emergency');
-    el.className = `show${emergency ? ' emergency' : ''}`;
+    el.className = `show${emergency ? ' emergency' : ''}${ctx.screen.alerts.wake ? '' : ' dimmed'}`;
     el.innerHTML = `
       <div class="al-icon">${iconSvg({ ...live, track: 45 }, cssVar(emergency ? '--alert' : '--accent'), 64)}</div>
       <div class="al-body">
@@ -106,6 +107,7 @@ export function createAlerts(ctx, { onActive }) {
     }
     const cfg = ctx.screen.alerts;
     render(showing);
+    spoken.textContent = `${showing.hits.map(h => h.text).join(', ')}: ${labelOf(showing.ac)}`;
     onActive(cfg.wake);
     if (cfg.sound) chime();
     hideTimer = setTimeout(next, cfg.seconds * 1000);
@@ -118,7 +120,8 @@ export function createAlerts(ctx, { onActive }) {
     check() {
       const cfg = ctx.screen?.alerts;
       if (!cfg?.enabled) {
-        if (showing) { queue.length = 0; next(); }
+        if (showing?.test) render(showing); // Test-Alarm geht auch bei ausgeschaltetem Alarm
+        else if (showing) { queue.length = 0; next(); }
         return;
       }
       const now = Date.now();
@@ -137,10 +140,11 @@ export function createAlerts(ctx, { onActive }) {
     },
     /** zum Ausprobieren aus der Verwaltung: ?testalert */
     test() {
-      const ac = ctx.aircraft.find(a => !a.onGround);
-      if (!ac) return;
-      queue.unshift({ ac, hits: [{ rule: 'watch', text: 'Test-Alarm' }] });
+      const ac = ctx.aircraft.find(a => !a.onGround)
+        || { id: 'test', callsign: 'TEST1', icaoType: 'A388', cls: 'heavy', altFt: 10000, gsKt: 300, distKm: 10, bearing: 45 };
+      queue.unshift({ ac, test: true, hits: [{ rule: 'watch', text: 'Test-Alarm' }] });
       next();
     },
+    close() { if (showing) next(); },
   };
 }

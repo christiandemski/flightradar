@@ -6,9 +6,9 @@ import {
 const ago = s => (s < 60 ? `vor ${Math.max(0, Math.round(s))} s` : s < 3600 ? `vor ${Math.round(s / 60)} min` : `vor ${Math.round(s / 3600)} h`);
 const de = (n, d = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-/** Schlüssel für Favoriten und Direktlinks: Flugnummer > Rufzeichen > Kennzeichen > Hex */
+/** Schlüssel für Favoriten und Direktlinks: Rufzeichen zuerst, denn aus der umgerechneten Flugnummer findet der Server nicht jeden Flug wieder */
 export function favKey(ac, det) {
-  return (det?.route?.callsignIata || ac.callsign || ac.reg || ac.hex || '').toUpperCase();
+  return (ac.callsign || det?.route?.callsignIata || ac.reg || ac.hex || '').toUpperCase();
 }
 
 export function createPanel(app) {
@@ -18,13 +18,13 @@ export function createPanel(app) {
   el.innerHTML = `
     <div class="p-head"><div class="p-logo none" data-x="logo">✈</div><div class="p-title"><div class="p-cs" data-x="cs"></div><div class="p-sub" data-x="sub"></div></div>
       <button class="icon-btn" data-act="close" title="Schließen (Esc)" aria-label="Schließen">✕</button></div>
+    <div class="p-actions" data-x="actions"></div>
     <div class="p-body">
       <div class="p-photo" data-x="photo"><div class="nophoto">Kein Foto</div></div>
       <div data-x="badges"></div>
       <div data-x="route"></div>
       <div class="grid" data-x="grid"></div>
-      <div class="chart" data-x="chart"><div class="k"><span>Höhenprofil</span><span data-x="chartInfo"></span></div><canvas></canvas></div>
-      <div class="p-actions" data-x="actions"></div>
+      <div class="chart" data-x="chart"><div class="k"><span>Höhenprofil</span><span data-x="chartInfo"></span></div><canvas role="img" aria-label="Höhen- und Geschwindigkeitsverlauf"></canvas></div>
       <div class="ext" data-x="ext"></div>
     </div>`;
   const $ = k => el.querySelector(`[data-x="${k}"]`);
@@ -188,7 +188,7 @@ export function createPanel(app) {
       g.setLineDash([]);
     }
     g.fillStyle = '#8b9cb8'; g.font = '10px Inter, sans-serif'; g.textBaseline = 'bottom';
-    g.fillText(`vor ${Math.round((t1 - t0) / 60000)} min`, 2, h);
+    g.fillText(`${ago((t1 - t0) / 1000)}`, 2, h);
     g.textAlign = 'right'; g.fillText('jetzt', w - 2, h);
     g.textAlign = 'left'; g.textBaseline = 'top';
     g.fillText(`max. ${app.fmt.alt(Math.max(...pts.map(p => p[2])))}`, 2, 0);
@@ -196,12 +196,22 @@ export function createPanel(app) {
     void ac;
   }
 
+  // nur bei Änderung schreiben: sonst verliert ein fokussierter Knopf alle 2 Sekunden den Fokus
+  function setHtml(box, html) {
+    if (box.dataset.html === html) return;
+    const act = box.contains(document.activeElement) && document.activeElement.dataset.act;
+    box.dataset.html = html;
+    box.innerHTML = html;
+    if (act) box.querySelector(`[data-act="${act}"]`)?.focus();
+  }
+
   function actions(ac) {
-    $('actions').innerHTML = `
-      <button class="btn ${app.follow ? 'on' : ''}" data-act="follow" title="Karte folgt dem Flugzeug">${app.follow ? '◉ Folgen an' : '◎ Folgen'}</button>
+    const saved = !!app.favorites.findFor(ac);
+    setHtml($('actions'), `
+      <button class="btn ${app.follow ? 'on' : ''}" data-act="follow" aria-pressed="${app.follow}" title="Karte folgt dem Flugzeug">${app.follow ? '◉ Folgen an' : '◎ Folgen'}</button>
       <button class="btn" data-act="center">Zentrieren</button>
-      <button class="btn ${app.favorites.findFor(ac) ? 'fav-on' : ''}" data-act="fav" title="In den Favoriten speichern">${app.favorites.findFor(ac) ? '★ Gemerkt' : '☆ Merken'}</button>
-      <button class="btn" data-act="share" title="Direktlink zu diesem Flug teilen">↗ Teilen</button>`;
+      <button class="btn ${saved ? 'fav-on' : ''}" data-act="fav" aria-pressed="${saved}" title="In den Favoriten speichern">${saved ? '★ Gemerkt' : '☆ Merken'}</button>
+      <button class="btn" data-act="share" title="Direktlink zu diesem Flug teilen">↗ Teilen</button>`);
     const hex = ac.hex;
     const links = [];
     if (hex) {
@@ -210,13 +220,14 @@ export function createPanel(app) {
       links.push(`<a href="https://www.planespotters.net/hex/${hex.toUpperCase()}" target="_blank" rel="noopener">Planespotters</a>`);
     }
     if (ac.reg) links.push(`<a href="https://www.flightradar24.com/data/aircraft/${encodeURIComponent(ac.reg.toLowerCase())}" target="_blank" rel="noopener">Flightradar24</a>`);
-    $('ext').innerHTML = links.length ? `Extern: ${links.join('')}` : '';
+    setHtml($('ext'), links.length ? `Extern: ${links.join('')}` : '');
   }
 
   function head(ac, det) {
     const r = det?.route;
     const airline = r?.airline?.name || airlineName(airlineOf(ac));
-    const flightNo = r?.callsignIata && r.callsignIata !== ac.callsign ? r.callsignIata : '';
+    // alphanumerische Rufzeichen (KLC87D) ergeben umgerechnet keine echte Flugnummer
+    const flightNo = /^\w{2}\d{1,4}$/.test(r?.callsignIata) && r.callsignIata !== ac.callsign ? r.callsignIata : '';
     $('cs').innerHTML = `${esc(labelOf(ac))}${flightNo ? `<small>${esc(flightNo)}</small>` : ''}`;
     $('sub').textContent = [airline, typeName(ac, det) || CLS_LABEL[ac.cls]].filter(Boolean).join(' · ');
   }
@@ -241,7 +252,10 @@ export function createPanel(app) {
       el.hidden = false;
       update();
     },
-    hide() { el.hidden = true; cur = { id: null, photoKey: null }; },
+    hide() {
+      if (el.contains(document.activeElement)) document.getElementById('map').focus({ preventScroll: true });
+      el.hidden = true; cur = { id: null, photoKey: null };
+    },
     update() { if (!el.hidden) update(); },
   };
 }

@@ -1,5 +1,5 @@
 // Live-Karte: frei bewegliche Karte mit allen Flugzeugen, Suche, Details und Ebenen
-import { makeFmt, labelOf, extrapolate, esc, typeShort, SOURCE_LABEL } from '../common.js';
+import { makeFmt, labelOf, extrapolate, esc, typeShort, SOURCE_LABEL, reducedMotion } from '../common.js';
 import { settings, save, passes } from './settings.js';
 import { createAircraftLayer } from './aclayer.js';
 import { createLayers } from './layers.js';
@@ -30,7 +30,7 @@ const ll = (hash.get('ll') || '').split(',').map(Number);
 const start = ll.length === 3 && ll.every(Number.isFinite) ? { lat: ll[0], lon: ll[1], z: ll[2] } : settings.view;
 const map = L.map('map', { zoomControl: false, worldCopyJump: true, minZoom: 3, maxZoom: 18, zoomSnap: 0.5, preferCanvas: false })
   .setView([start.lat, start.lon], start.z);
-L.control.zoom({ position: 'bottomright' }).addTo(map);
+L.control.zoom({ position: 'bottomright', zoomInTitle: 'Vergrößern', zoomOutTitle: 'Verkleinern' }).addTo(map);
 L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
 map.attributionControl.setPrefix('');
 
@@ -43,6 +43,7 @@ const Locate = L.Control.extend({
     a.href = '#';
     a.title = 'Mein Standort';
     a.setAttribute('role', 'button');
+    a.setAttribute('aria-label', 'Mein Standort');
     a.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.07A7 7 0 0 0 13 5.07V3h-2v2.07A7 7 0 0 0 5.07 11H3v2h2.07A7 7 0 0 0 11 18.93V21h2v-2.07A7 7 0 0 0 18.93 13H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>';
     L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); locate(); });
     return bar;
@@ -78,13 +79,15 @@ function toast(msg, ms = 4000) {
 app.toast = toast;
 banner.addEventListener('click', () => {
   if (getSelection().toString()) return; // Text wird gerade markiert (z. B. der geteilte Link)
+  if (banner.dataset.kind !== 'toast') hintClosed = true;
   banner.dataset.kind = ''; banner.hidden = true; showCoverageHint();
 });
-let partial = false;
+let partial = false, hintClosed = false;
 function showCoverageHint() {
   if (banner.dataset.kind === 'toast') return;
-  banner.hidden = !partial;
-  if (partial) banner.textContent = 'Weit herausgezoomt: Flugzeuge nur im markierten Umkreis (ca. 460 km) um die Kartenmitte';
+  if (!partial) hintClosed = false;
+  banner.hidden = !partial || hintClosed;
+  if (!banner.hidden) banner.textContent = 'Weit herausgezoomt: Flugzeuge nur im markierten Umkreis (ca. 460 km) um die Kartenmitte';
 }
 
 // ---------- Detaildaten (Route, Typ, Foto) ----------
@@ -103,7 +106,7 @@ app.details = ac => {
 };
 
 // ---------- Daten laden ----------
-let pollTimer, ctrl, lastBounds = null;
+let pollTimer, ctrl, lastBounds = null, offline = false;
 async function poll() {
   clearTimeout(pollTimer);
   ctrl?.abort();
@@ -112,12 +115,21 @@ async function poll() {
   const bb = x => [x.getSouth(), x.getWest(), x.getNorth(), x.getEast()].map(v => v.toFixed(3)).join(',');
   try {
     const res = await fetch(`/api/live?b=${bb(b)}&v=${bb(map.getBounds())}`, { signal: ctrl.signal });
+    if (res.status === 429) { // Karte zu schnell verschoben: alte Daten stehen lassen
+      toast((await res.json()).error);
+      pollTimer = setTimeout(poll, POLL_MS);
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (offline) { offline = false; toast('Wieder verbunden', 2000); }
     apply(await res.json());
     lastBounds = b;
   } catch (e) {
     if (e.name === 'AbortError') return;
+    offline = true;
     document.getElementById('stCount').textContent = 'Keine Verbindung zum Server – neuer Versuch …';
+    document.getElementById('stSources').textContent = '';
+    toast('Keine Verbindung zum Server. Die Flugzeuge sind nicht mehr aktuell.', 0);
   }
   pollTimer = setTimeout(poll, document.hidden ? POLL_MS * 4 : POLL_MS);
 }
@@ -144,7 +156,10 @@ function apply(j) {
   panel.update();
 }
 
-function status(sources = []) {
+let lastSources = [];
+function status(sources = lastSources) {
+  lastSources = sources;
+  if (offline) return;
   const all = [...app.aircraft.values()];
   const vis = all.filter(passes);
   const b = map.getBounds();
@@ -156,7 +171,9 @@ function status(sources = []) {
     n(a => a.ladd || a.pia) && `${n(a => a.ladd || a.pia)} bei FR24 gesperrt`,
   ].filter(Boolean).join(' · ');
   const hidden = all.length - vis.length;
-  document.getElementById('stCount').innerHTML = `<b>${inView.length.toLocaleString('de-DE')}</b> Flugzeuge im Ausschnitt${extra ? ` · ${extra}` : ''}${hidden ? ` · ${hidden} ausgefiltert` : ''}`;
+  document.getElementById('stCount').innerHTML = !inView.length && hidden
+    ? `<b>Kein Flugzeug sichtbar</b> · ${hidden} durch Filter ausgeblendet${settings.filter.onlyFav ? ' („Nur Favoriten“ ist an)' : ''}`
+    : `<b>${inView.length.toLocaleString('de-DE')}</b> Flugzeuge im Ausschnitt${extra ? ` · ${extra}` : ''}${hidden ? ` · ${hidden} ausgeblendet (Filter)` : ''}`;
   document.getElementById('stSources').innerHTML = sources.map(s => `<span class="src ${s.ok ? 'ok' : s.error ? 'err' : ''}" title="${esc(s.error || `${s.count} Flugzeuge`)}">${esc(SOURCE_LABEL[s.id] || s.name)}</span>`).join('');
 }
 
@@ -202,7 +219,7 @@ function centerFor(latlng, zoom = map.getZoom()) {
 }
 app.centerOn = id => {
   const ac = app.get(id);
-  if (ac) map.panTo(centerFor(extrapolate(ac, app.nowServer())), { animate: true });
+  if (ac) map.panTo(centerFor(extrapolate(ac, app.nowServer())), { animate: !reducedMotion.matches });
 };
 // Treffer aus der Suche: hinfliegen und auswählen, auch wenn es noch nicht geladen ist
 app.selectFromSearch = ac => {
@@ -217,6 +234,7 @@ app.selectFromSearch = ac => {
 };
 app.showAirport = a => {
   map.setView([a.lat, a.lon], a.size === 3 ? 11 : 12);
+  app.layersUi?.openAirport(a);
 };
 
 // mit dem Flugzeug mitwandern
@@ -226,13 +244,14 @@ setInterval(() => {
   if (!ac || ac.lost) return;
   const target = centerFor(extrapolate(ac, app.nowServer()));
   const a = map.latLngToContainerPoint(target), c = map.latLngToContainerPoint(map.getCenter());
-  if (a.distanceTo(c) > 4) map.panTo(target, { animate: true, duration: 0.9, easeLinearity: 1 });
+  if (a.distanceTo(c) > 4) map.panTo(target, { animate: !reducedMotion.matches, duration: 0.9, easeLinearity: 1 });
 }, 1000);
 setInterval(() => panel.update(), 2000);
 
 // ---------- Maus ----------
 const hover = document.getElementById('hover');
 map.on('mousemove', e => {
+  if (!matchMedia('(hover: hover)').matches) return; // Touch: Kasten bliebe nach dem Antippen stehen
   const id = layer.hit(e.containerPoint);
   map.getContainer().style.cursor = id ? 'pointer' : '';
   const ac = app.get(id);
@@ -243,7 +262,15 @@ map.on('mousemove', e => {
   hover.hidden = false;
 });
 map.on('mouseout', () => { hover.hidden = true; });
-map.on('click', e => app.select(layer.hit(e.containerPoint)));
+map.on('click', e => {
+  hover.hidden = true;
+  const id = layer.hit(e.containerPoint);
+  app.select(id);
+  // liegt das Flugzeug jetzt unter dem Detail-Panel? Dann in den freien Bereich schieben
+  const r = document.getElementById('panel').getBoundingClientRect();
+  const { x, y } = e.containerPoint;
+  if (id && x < r.right + 20 && x > r.left && y > r.top - 20 && y < r.bottom) app.centerOn(id);
+});
 map.on('dragstart', () => { if (app.follow) app.setFollow(false); });
 
 // ---------- Kartenbewegung ----------
@@ -290,19 +317,22 @@ app.share = async (flight, title, btn, path) => {
 };
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && app.selectedId && !e.target.closest('input')) app.select(null);
+  if (e.key !== 'Escape' || e.target.id === 'q') return;
+  // nur die oberste Fläche schließen
+  if (app.layersUi?.close(true) || app.favorites?.close(true)) return;
+  if (app.selectedId) app.select(null);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
 // ---------- Start ----------
 const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-const layersUi = createLayers(map, app, {
+const layersUi = app.layersUi = createLayers(map, app, {
   openaipKey: meta.openaipKey,
   onFilter: () => { layer.redraw(); status(); },
   onUnits: () => { app.fmt = makeFmt(settings.units); layer.redraw(); panel.update(); },
   onLabels: () => layer.redraw(),
 });
-app.favorites = createFavorites(app, { onChange: () => { layer.redraw(); status(); panel.update(); } });
+app.favorites = createFavorites(app, { onChange: () => { layersUi.syncDot(); layer.redraw(); status(); panel.update(); } });
 app.closeSheets = except => {
   if (except !== 'layers') layersUi.close();
   if (except !== 'favs') app.favorites.close();
@@ -315,17 +345,23 @@ await poll();
 // Direktlink zu einem Flug: suchen; ist er noch nicht in der Luft, regelmäßig erneut versuchen
 async function openLinked(first) {
   const j = await fetch(`/api/watch?q=${encodeURIComponent(linkedQuery)}`).then(r => r.json()).catch(() => null);
-  const ac = j?.results?.[0]?.ac;
+  const r = j?.results?.[0];
+  const ac = r?.ac;
+  if (!r || r.busy) { // Server nicht erreichbar oder überlastet: bald noch einmal
+    toast(`${linkedQuery} wird gesucht …`, 0);
+    setTimeout(() => openLinked(first), 10000);
+    return;
+  }
   if (ac) {
     linkedId = ac.id;
-    if (!first) toast(`${linkedQuery} ist jetzt in der Luft`);
+    toast(`${linkedQuery} ${first ? 'gefunden' : 'ist jetzt in der Luft'}`, first ? 1500 : 4000);
     app.selectFromSearch(ac);
     return;
   }
   toast(`${linkedQuery} ist gerade nicht in der Luft. Der Flug erscheint automatisch, sobald er startet.`, 0);
   setTimeout(() => openLinked(false), 60000);
 }
-if (linkedQuery) await openLinked(true);
+if (linkedQuery) { toast(`${linkedQuery} wird gesucht …`, 0); await openLinked(true); }
 else if (wanted) {
   if (app.aircraft.has(wanted)) { app.select(wanted); app.centerOn(wanted); }
   else {

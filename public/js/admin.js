@@ -21,11 +21,18 @@ let screens = [];
 let currentId = null;
 
 const api = async (url, opts = {}) => {
-  const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...opts });
+  const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...opts }).catch(() => { throw new Error('Keine Verbindung zum Server.'); });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Fehler ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `Fehler ${r.status}`), { status: r.status });
   return j;
 };
+
+// ---- Fehler immer sichtbar machen ----
+const errHtml = err => (err.status === 401
+  ? 'Die Anmeldung ist abgelaufen. <a href="/login" target="_blank">In neuem Tab anmelden</a>, danach hier noch einmal versuchen.'
+  : esc(err.message));
+function notice(html) { $('#notice').innerHTML = html; $('#notice').hidden = !html; }
+addEventListener('unhandledrejection', e => { if (e.reason?.message) notice(errHtml(e.reason)); });
 
 // ---- Auswahlfelder aufbauen ----
 $('#viewChoices').innerHTML = Object.entries(VIEWS).map(([k, [n, d]]) =>
@@ -47,6 +54,8 @@ form.addEventListener('input', updateOutputs);
 
 // Live-Vorschau: ungespeicherte Änderungen sofort im Vorschaufenster zeigen
 let dirty = false;
+const mayDiscard = () => !dirty || confirm('Ungespeicherte Änderungen verwerfen?');
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 let previewTimer = null;
 function sendPreview() {
   const win = $('#preview').contentWindow;
@@ -54,7 +63,6 @@ function sendPreview() {
   win.postMessage({ type: 'flugradar-preview', screen: dirty ? read() : null }, location.origin);
 }
 function onFormChange(e) {
-  if (e.target.name === 'slug' || e.target.name === 'locationQuery') return; // ändern die Darstellung nicht
   dirty = true;
   clearTimeout(previewTimer);
   previewTimer = setTimeout(sendPreview, 350);
@@ -68,15 +76,17 @@ $('#preview').addEventListener('load', () => { if (dirty) sendPreview(); });
 // ---- Liste ----
 function renderList() {
   $('#list').innerHTML = screens.map(s => `
-    <li data-id="${esc(s.id)}" class="${s.id === currentId ? 'active' : ''}">
+    <li data-id="${esc(s.id)}" class="${s.id === currentId ? 'active' : ''}"><button type="button" aria-current="${s.id === currentId}">
       <b>${esc(s.name)}</b>
       <small>${esc(s.label || `${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}`)}</small>
-      <div class="tags"><span class="tag">${VIEWS[s.view][0]}</span><span class="tag">${THEMES[s.theme][0]}</span><span class="tag">${s.radiusKm} km</span><span class="tag">/s/${esc(s.id)}</span></div>
-    </li>`).join('') || '<li><small>Noch keine Bildschirme.</small></li>';
+      <span class="tags"><span class="tag">${VIEWS[s.view][0]}</span><span class="tag">${THEMES[s.theme][0]}</span><span class="tag">${s.radiusKm} km</span><span class="tag">/s/${esc(s.id)}</span></span>
+    </button></li>`).join('') || '<li><small>Noch keine Bildschirme. Mit „+ Neuer Bildschirm“ legst du den ersten an.</small></li>';
 }
 $('#list').addEventListener('click', e => {
   const li = e.target.closest('li[data-id]');
-  if (li) select(li.dataset.id);
+  if (!li || li.dataset.id === currentId || !mayDiscard()) return;
+  select(li.dataset.id);
+  $('#list .active button').focus(); // die Liste wurde neu aufgebaut
 });
 
 async function load() {
@@ -156,20 +166,26 @@ form.addEventListener('submit', async e => {
     msg.textContent = !f.name.value.trim() ? 'Bitte einen Namen eingeben.' : 'Bitte Standort suchen oder Breite/Länge eintragen.';
     return;
   }
+  const problem = Number(f.minAltFt.value) > Number(f.maxAltFt.value) ? 'Die Mindesthöhe liegt über der Maximalhöhe.'
+    : !f.dimFrom.value !== !f.dimTo.value ? 'Nachtmodus: Bitte beide Uhrzeiten angeben oder beide leeren.' : '';
+  if (problem) {
+    msg.className = 'hint err';
+    msg.textContent = problem;
+    return;
+  }
   try {
     const s = await api(`/api/screens/${encodeURIComponent(currentId)}`, { method: 'PUT', body: JSON.stringify(read()) });
     const renamed = s.id !== currentId;
     screens = screens.map(x => (x.id === currentId ? s : x));
-    if (renamed) select(s.id);
-    dirty = false;
-    sendPreview();
+    select(s.id); // zeigt auch Werte, die der Server angepasst hat
+    notice('');
     $('#edTitle').textContent = s.name;
     renderList();
     msg.className = 'hint ok';
     msg.textContent = renamed ? `Gespeichert – neue Adresse /s/${s.id} (die alte leitet weiter).` : 'Gespeichert – der Bildschirm übernimmt es automatisch.';
   } catch (err) {
     msg.className = 'hint err';
-    msg.textContent = err.message;
+    msg.innerHTML = errHtml(err);
   }
 });
 
@@ -189,25 +205,29 @@ async function geocode() {
     m.textContent = `Gefunden: ${g.label} (${g.lat.toFixed(4)}, ${g.lon.toFixed(4)}) – zum Übernehmen speichern.`;
   } catch (err) {
     m.className = 'hint err';
-    m.textContent = err.message;
+    m.innerHTML = errHtml(err);
   }
 }
 $('#geoBtn').addEventListener('click', geocode);
 form.elements.locationQuery.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); geocode(); } });
 
 $('#newBtn').addEventListener('click', async () => {
+  if (!mayDiscard()) return;
   const name = prompt('Name des Bildschirms (z. B. Wohnzimmer):');
   if (!name) return;
-  const base = screens.find(s => s.id === currentId);
-  const s = await api('/api/screens', { method: 'POST', body: JSON.stringify({ ...(base || {}), name, lat: base?.lat ?? 50.11, lon: base?.lon ?? 8.68 }) });
+  const s = await api('/api/screens', { method: 'POST', body: JSON.stringify({ name, locationQuery: 'Frankfurt am Main', label: 'Frankfurt am Main', lat: 50.11, lon: 8.68 }) });
+  notice('');
   screens.push(s);
   select(s.id);
+  $('#geoMsg').className = 'hint';
+  $('#geoMsg').textContent = 'Der neue Bildschirm steht noch auf Frankfurt. Bitte Standort suchen und speichern.';
   form.elements.locationQuery.focus();
 });
 
 $('#dupBtn').addEventListener('click', async () => {
+  if (!mayDiscard()) return;
   const base = screens.find(s => s.id === currentId);
-  const s = await api('/api/screens', { method: 'POST', body: JSON.stringify({ ...base, ...read(), name: `${base.name} (Kopie)` }) });
+  const s = await api('/api/screens', { method: 'POST', body: JSON.stringify({ ...base, name: `${base.name} (Kopie)` }) });
   screens.push(s);
   select(s.id);
 });
@@ -216,6 +236,8 @@ $('#delBtn').addEventListener('click', async () => {
   const s = screens.find(x => x.id === currentId);
   if (!s || !confirm(`Bildschirm „${s.name}“ löschen?`)) return;
   await api(`/api/screens/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
+  notice('');
+  dirty = false;
   screens = screens.filter(x => x.id !== s.id);
   currentId = null;
   $('#editor').hidden = true;
@@ -224,7 +246,10 @@ $('#delBtn').addEventListener('click', async () => {
   load();
 });
 
-$('#testAlertBtn').addEventListener('click', () => $('#preview').contentWindow?.__flugradar?.testAlert());
+$('#testAlertBtn').addEventListener('click', () => {
+  $('.preview').scrollIntoView({ block: 'nearest' });
+  $('#preview').contentWindow?.__flugradar?.testAlert();
+});
 
 // Vorschau skalieren
 const frame = $('.pv-frame');
@@ -241,8 +266,9 @@ async function status() {
 // Abmelden nur anbieten, wenn der Server ein Passwort hat
 api('/api/meta').then(m => { $('#logoutBtn').hidden = !m.login; }).catch(() => {});
 $('#logoutBtn').addEventListener('click', async () => {
-  if (dirty && !confirm('Ungespeicherte Änderungen verwerfen und abmelden?')) return;
+  if (!mayDiscard()) return;
   await api('/api/logout', { method: 'POST' });
+  dirty = false;
   location.href = '/login';
 });
 
