@@ -60,8 +60,8 @@ export class Tracker {
     return a;
   }
 
-  /** Gebiet für einen Kartenausschnitt (Mittelpunkt + Radius); bestehende Gebiete werden mitbenutzt */
-  liveArea(lat, lon, needKm) {
+  /** Gebiet für einen Kartenausschnitt (Mittelpunkt + Radius); bestehende Gebiete werden mitbenutzt, null = gerade keine neuen erlaubt */
+  liveArea(lat, lon, needKm, mayCreate = () => true) {
     needKm = Math.min(LIVE_MAX_KM, Math.max(20, needKm));
     let best = null;
     for (const a of this.areas.values()) {
@@ -79,6 +79,7 @@ export class Tracker {
     const key = `live_${step}_${clat.toFixed(3)}_${clon.toFixed(3)}`;
     let a = this.areas.get(key);
     if (!a) {
+      if (!mayCreate()) return null;
       const live = [...this.areas.values()].filter(x => x.live).sort((x, y) => x.lastUsed - y.lastUsed);
       while (live.length >= LIVE_MAX_AREAS) { const old = live.shift(); old.flush(); this.areas.delete(old.key); }
       a = new Area(key, clat, clon, this.sources);
@@ -183,7 +184,7 @@ class Area {
   async poll(st) {
     st.inflight = true;
     try {
-      const { list, nextMs } = await st.src.fetch({ lat: this.lat, lon: this.lon, radiusKm: this.radiusKm * 1.05 });
+      const { list, nextMs } = await st.src.fetch({ lat: this.lat, lon: this.lon, radiusKm: this.radiusKm * 1.05, live: !!this.live });
       const m = new Map();
       for (const r of list) m.set(r.id, r);
       this.recs.set(st.src.id, m);

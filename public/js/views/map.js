@@ -5,10 +5,10 @@ function loadLeaflet() {
   leafletP ||= new Promise((resolve, reject) => {
     const css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';
+    css.href = '/vendor/leaflet/leaflet.css';
     document.head.append(css);
     const js = document.createElement('script');
-    js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+    js.src = '/vendor/leaflet/leaflet.js';
     js.onload = () => resolve(window.L);
     js.onerror = reject;
     document.head.append(js);

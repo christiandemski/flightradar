@@ -80,6 +80,15 @@ fi
 [ -n "$ROTATE" ] || ROTATE="$(ask "Bildschirm drehen? (0, 90, 180, 270)" "0")"
 [[ "$ROTATE" =~ ^(0|90|180|270)$ ]] || die "Drehung muss 0, 90, 180 oder 270 sein."
 
+[[ "$URL" =~ ^https?://[^[:space:]\']+$ ]] || die "Ungültige Adresse: $URL (muss mit http:// oder https:// beginnen)"
+
+# Passwort für die Verwaltung (nur, wenn noch keins gesetzt ist)
+ADMIN_PW=""
+if [ "$SERVER" = 1 ] && [ "$ASSUME_YES" = 0 ] && [ -t 0 ] && ! grep -qs '^ADMIN_PASSWORD=.' "$APP_DIR/.env"; then
+  read -r -s -p "Passwort für die Verwaltung (leer = ohne, dann kann jeder im WLAN Bildschirme ändern): " ADMIN_PW; echo
+  case "$ADMIN_PW" in *[\'\\]*) die "Das Passwort darf weder ' noch \\ enthalten." ;; esac
+fi
+
 say "Einstellungen"
 echo "  Benutzer:         $KUSER"
 echo "  Server auf dem Pi: $([ "$SERVER" = 1 ] && echo "ja ($APP_DIR)" || echo nein)"
@@ -111,13 +120,13 @@ install -m 755 "$APP_DIR/pi/flugradar-display.py" /usr/local/bin/flugradar-displ
 
 cat > /etc/flugradar-kiosk.conf <<EOF
 # Flugradar-Kiosk – nach Änderungen: sudo systemctl restart flugradar-kiosk
-FLUGRADAR_URL=$URL
+FLUGRADAR_URL='$URL'
 FLUGRADAR_ROTATE=$ROTATE
 EOF
 
 # PAM-Profil, damit cage eine richtige Sitzung (Grafik, Eingabe, Ton) bekommt
 cat > /etc/pam.d/flugradar-kiosk <<'EOF'
-auth     required pam_unix.so nullok
+auth     required pam_unix.so
 account  required pam_unix.so
 session  required pam_unix.so
 session  required pam_systemd.so
@@ -129,6 +138,9 @@ done
 
 # ---------- Dienste ----------
 if [ "$SERVER" = 1 ]; then
+  touch "$APP_DIR/.env"
+  chmod 600 "$APP_DIR/.env"
+  [ -z "$ADMIN_PW" ] || printf "\nADMIN_PASSWORD='%s'\n" "$ADMIN_PW" >> "$APP_DIR/.env"
   chown -R "$KUSER": "$APP_DIR"
   cat > /etc/systemd/system/flugradar-server.service <<EOF
 [Unit]
@@ -143,6 +155,10 @@ EnvironmentFile=-$APP_DIR/.env
 ExecStart=$(command -v node) server/index.js
 Restart=always
 RestartSec=5
+# eine Lücke im Server soll nicht zu root führen
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target
@@ -190,6 +206,7 @@ Environment=XDG_RUNTIME_DIR=/run/user/$KUID
 ExecStart=/usr/bin/python3 /usr/local/bin/flugradar-display
 Restart=always
 RestartSec=30
+NoNewPrivileges=yes
 
 [Install]
 WantedBy=multi-user.target
@@ -216,7 +233,7 @@ say "Fertig!"
 echo "  Nach dem Neustart zeigt der Pi das Flugradar im Vollbild."
 if [ "$SERVER" = 1 ]; then
   echo "  Verwaltung (von einem anderen Gerät im WLAN):  http://$HOST.local:8080/admin"
-  echo "  Tipp: vorher ADMIN_PASSWORD in $APP_DIR/.env setzen, wenn andere im Netz sind."
+  echo "  Passwort dafür: ADMIN_PASSWORD in $APP_DIR/.env"
 fi
 echo "  Display nachts ausschalten: in der Verwaltung → Nachtmodus → \"Display ausschalten (Pi-Kiosk)\""
 echo "  Protokolle: journalctl -u flugradar-kiosk -u flugradar-server -u flugradar-display -f"

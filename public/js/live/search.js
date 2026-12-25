@@ -18,7 +18,7 @@ export function createSearch(app) {
         const al = airlineName(airlineOf(ac));
         const icao = airlineOf(ac);
         html.push(`<li class="item" data-i="${i}" role="option">
-          <span class="ic">${icao ? `<img src="/api/logo/${icao}" alt="" onerror="this.replaceWith('✈')">` : '✈'}</span>
+          <span class="ic">${icao ? `<img src="/api/logo/${icao}" alt="" data-fallback="✈">` : '✈'}</span>
           <span class="main"><span class="t1">${esc(labelOf(ac))}${ac.reg && ac.callsign ? ` · ${esc(ac.reg)}` : ''}</span>
           <span class="t2">${esc([al, ac.icaoType || CLS_LABEL[ac.cls], app.fmt.alt(ac.altFt, ac.onGround)].filter(Boolean).join(' · '))}</span></span>
           <span class="tag">${MATCH[ac.match] || ''}</span></li>`);

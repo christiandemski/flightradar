@@ -90,8 +90,9 @@ Stammdaten/Route: adsbdb.com · Fotos: adsbdb (airport-data.com) oder planespott
 | `READSB_URL` | – | eigener Empfänger, z. B. `http://raspberrypi.local/tar1090/data/aircraft.json` |
 | `PHOTO_CONTACT` | – | Kontakt-URL/E-Mail für den planespotters-User-Agent (deren Bedingung) |
 | `LOGO_URLS` | 3 GitHub-Sammlungen | Logo-Quellen, kommagetrennt, der Reihe nach probiert; `{icao}` wird ersetzt; müssen für Unbekannte 404 liefern |
-| `ADMIN_PASSWORD` | – | schützt Verwaltung (`/admin`) und Schreib-APIs per Basic-Auth. **Setzen, bevor es ins Internet geht.** |
+| `ADMIN_PASSWORD` | – | schützt Verwaltung (`/admin`) und Schreib-APIs mit einem Login (nur Passwort, bleibt 30 Tage angemeldet). Ein neues Passwort meldet alle Geräte ab. **Setzen, bevor es ins Internet geht.** |
 | `PUBLIC_MAP` | 1 | `0` = auch die Live-Karte braucht das Passwort |
+| `TRUST_PROXY` | – | `1` = Absender-IP aus `X-Forwarded-For` lesen, damit Zugriffsgrenzen pro Besucher gelten. Nur setzen, wenn der Server ausschließlich über den Proxy erreichbar ist. |
 | `OPENAIP_KEY` | – | kostenloser Schlüssel von openaip.net für die Luftraum-Ebene |
 
 ## Raspberry Pi als Flugradar-Gerät (optional)
@@ -101,5 +102,7 @@ Mit `pi/setup.sh` wird ein Raspberry Pi zum Kiosk: Er startet direkt ins Flugrad
 ## Später: flightradar.codekorb.de
 
 Den Server hinter einen Reverse-Proxy (Caddy/nginx) stellen und `ADMIN_PASSWORD` setzen.
+Dazu `HOST=127.0.0.1` (Port nur für den Proxy) und `TRUST_PROXY=1`. Der Proxy muss `X-Forwarded-For` und `X-Forwarded-Proto` setzen (Caddy macht das von selbst). Als Dienst `npm start` mit automatischem Neustart nutzen, nicht `npm run dev`.
 Live-Karte und Bildschirm-URLs `/s/<id>` bleiben öffentlich, die Verwaltung ist dann geschützt.
+**Standort:** Die Liste aller Bildschirme (auch `/s/` ohne Namen) und die eingegebene Adresse sind nur angemeldet sichtbar. Wer aber die Adresse eines Bildschirms kennt oder errät, sieht dessen Koordinaten. Für zu Hause daher einen schwer erratbaren Namen oder einen ungenauen Standort wählen.
 Soll die Live-Karte nicht öffentlich sein (jeder Besucher löst Abfragen bei den Datenquellen aus), zusätzlich `PUBLIC_MAP=0` setzen.

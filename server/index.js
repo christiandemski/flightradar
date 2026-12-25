@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { config } from './config.js';
+import { authorized, login, logoutCookie } from './auth.js';
+import { clientIp, isLocal, limiter } from './limit.js';
 import { geocode, distanceKm } from './geo.js';
 import { airportsIn, loadAirports, metar } from './airports.js';
 import { search, resolve } from './search.js';
@@ -24,8 +26,15 @@ if (!store.list().length) {
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
+
+// Bilder kommen von wechselnden Karten- und Fotodiensten, alles andere nur von hier. frame-ancestors 'self': Vorschau in der Verwaltung
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.rainviewer.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
+const newAreas = limiter(20, 60); // neue Abfragegebiete der Live-Karte pro Minute: je Absender / insgesamt
+
+/** Bildschirm ohne den eingegebenen Ort (kann eine Adresse sein) und ohne Verwaltungsdaten */
+const publicScreen = ({ locationQuery, aliases, createdAt, updatedAt, ...s }) => s;
 
 function send(res, status, body, headers = {}) {
   const isObj = typeof body === 'object' && !Buffer.isBuffer(body);
@@ -57,39 +66,46 @@ function serveFile(res, file) {
   if (!resolved.startsWith(publicDir)) return send(res, 403, 'Forbidden');
   fs.readFile(resolved, (err, data) => {
     if (err) return send(res, 404, 'Not found');
-    res.writeHead(200, { 'content-type': MIME[path.extname(resolved)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': MIME[path.extname(resolved)] || 'application/octet-stream', 'cache-control': resolved.startsWith(path.join(publicDir, 'vendor')) ? 'max-age=604800' : 'no-cache' });
     res.end(data);
   });
 }
 
-function authorized(req) {
-  if (!config.adminPassword) return true;
-  const m = (req.headers.authorization || '').match(/^Basic (.+)$/);
-  if (!m) return false;
-  const pass = Buffer.from(m[1], 'base64').toString().split(':').slice(1).join(':');
-  return pass === config.adminPassword;
-}
-
 async function readBody(req) {
+  // fremde Webseiten können ohne Erlaubnis nur Formulare und Text senden, kein JSON
+  if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new Error('Content-Type application/json erwartet');
   let data = '';
   for await (const chunk of req) {
     data += chunk;
     if (data.length > 1e5) throw new Error('Body zu groß');
   }
-  return data ? JSON.parse(data) : {};
+  return (data && JSON.parse(data)) || {};
 }
 
 const server = http.createServer(async (req, res) => {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('content-security-policy', CSP);
+  if (!URL.canParse(req.url, 'http://localhost')) return send(res, 400, 'Ungültige Adresse'); // z. B. „//“
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   const q = k => url.searchParams.get(k);
 
   try {
     const mapApi = ['/', '/api/live', '/api/trail', '/api/search', '/api/airports', '/api/metar', '/api/watch'].includes(p) || p.startsWith('/f/');
-    const needsAuth = p === '/admin' || p === '/api/geocode' || (p.startsWith('/api/screens') && req.method !== 'GET') || (mapApi && !config.publicMap);
+    // Liste und Status verraten alle Standorte; der Kiosk auf demselben Rechner braucht /s/ und die Liste
+    const listing = p === '/s' || p === '/s/' || (p === '/api/screens' && req.method === 'GET');
+    const needsAuth = (listing && !isLocal(req)) || p === '/api/status' || p === '/admin' || p === '/admin/' || p === '/api/geocode' || (p.startsWith('/api/screens') && req.method !== 'GET') || (mapApi && !config.publicMap);
     if (needsAuth && !authorized(req)) {
-      return send(res, 401, 'Anmeldung erforderlich', { 'www-authenticate': 'Basic realm="flightradar"' });
+      if (p.startsWith('/api/')) return send(res, 401, { error: 'Nicht angemeldet. Bitte unter /login anmelden.' });
+      return send(res, 302, '', { location: `/login?next=${encodeURIComponent(p + url.search)}` });
     }
+
+    if (p === '/login') return config.adminPassword ? serveFile(res, path.join(publicDir, 'login.html')) : send(res, 302, '', { location: '/admin' });
+    if (p === '/api/login' && req.method === 'POST') {
+      const r = login(req, (await readBody(req)).password);
+      return r.cookie ? send(res, 200, { ok: true }, { 'set-cookie': r.cookie }) : send(res, r.status, { error: r.error });
+    }
+    if (p === '/api/logout' && req.method === 'POST') return send(res, 200, { ok: true }, { 'set-cookie': logoutCookie(req) });
 
     // Live-Karte; /f/<Flug> ist der Direktlink zu einem Flug (Flugnummer, Rufzeichen oder Kennzeichen)
     if (p === '/' || /^\/f\/[\w%.-]{2,40}\/?$/.test(p)) return serveFile(res, path.join(publicDir, 'live.html'));
@@ -101,7 +117,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 302, '', { location: first ? `/s/${encodeURIComponent(first.id)}${url.search}` : '/' });
     }
 
-    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: config.openaipKey || null });
+    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: ((config.publicMap || authorized(req)) && config.openaipKey) || null, login: !!config.adminPassword });
 
     // ---------- Live-Karte ----------
     if (p === '/api/live') {
@@ -114,7 +130,13 @@ const server = http.createServer(async (req, res) => {
       let clon = v.w <= v.e ? (v.w + v.e) / 2 : (v.w + v.e + 360) / 2;
       if (clon > 180) clon -= 360;
       const need = Math.max(distanceKm(clat, clon, v.n, v.w), distanceKm(clat, clon, v.s, v.w), distanceKm(clat, clon, v.n, v.e), distanceKm(clat, clon, v.s, v.e));
-      const area = tracker.liveArea(clat, clon, need * 1.15);
+      const area = tracker.liveArea(clat, clon, need * 1.15, () => {
+        const ip = clientIp(req);
+        if (newAreas.blocked(ip)) return false;
+        newAreas.add(ip);
+        return true;
+      });
+      if (!area) return send(res, 429, { error: 'Zu viele neue Kartenausschnitte. Bitte kurz warten.' });
       await area.ready;
       const partial = distanceKm(area.lat, area.lon, clat, clon) + need > area.radiusKm * 1.02;
       return send(res, 200, {
@@ -130,7 +152,7 @@ const server = http.createServer(async (req, res) => {
       if (!/^[\w~-]{3,20}$/.test(id)) return send(res, 400, { error: 'id fehlt' });
       return send(res, 200, { id, trail: tracker.trailFor(id) });
     }
-    if (p === '/api/search') return send(res, 200, await search(q('q'), tracker, { global: q('global') !== '0' }));
+    if (p === '/api/search') return send(res, 200, await search(q('q'), tracker, { global: q('global') !== '0', ip: clientIp(req) }));
     if (p === '/api/airports') {
       const b = parseBbox(q('b'));
       if (!b) return send(res, 400, { error: 'Ausschnitt (b=s,w,n,e) fehlt' });
@@ -140,7 +162,10 @@ const server = http.createServer(async (req, res) => {
     // Favoriten: Status mehrerer Flüge auf einmal (?q=LH400,DLH12,D-AIXA)
     if (p === '/api/watch') {
       const list = [...new Set(String(q('q') || '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 25);
-      const results = await Promise.all(list.map(async x => ({ q: x, ac: await resolve(x, tracker) })));
+      const results = await Promise.all(list.map(async x => {
+        const ac = await resolve(x, tracker, clientIp(req));
+        return ac === undefined ? { q: x, ac: null, busy: true } : { q: x, ac };
+      }));
       return send(res, 200, { serverTime: Date.now(), results });
     }
 
@@ -151,7 +176,7 @@ const server = http.createServer(async (req, res) => {
     const sm = p.match(/^\/api\/screens\/([\w-]+)$/);
     if (sm) {
       const id = sm[1];
-      if (req.method === 'GET') { const s = store.get(id); return s ? send(res, 200, s) : send(res, 404, { error: 'Bildschirm nicht gefunden' }); }
+      if (req.method === 'GET') { const s = store.get(id); return s ? send(res, 200, authorized(req) ? s : publicScreen(s)) : send(res, 404, { error: 'Bildschirm nicht gefunden' }); }
       if (req.method === 'PUT') { const s = store.update(id, await readBody(req)); return s ? send(res, 200, s) : send(res, 404, { error: 'Bildschirm nicht gefunden' }); }
       if (req.method === 'DELETE') return send(res, store.remove(id) ? 200 : 404, { ok: true });
     }
@@ -163,14 +188,14 @@ const server = http.createServer(async (req, res) => {
       if (!screen) return send(res, 404, { error: 'Bildschirm nicht gefunden' });
       // Live-Vorschau aus der Verwaltung: ungespeicherte Einstellungen anwenden (wird nicht gespeichert)
       const draft = q('preview');
-      if (draft) {
+      if (draft && authorized(req)) {
         try {
           screen = { ...normalizeScreen(JSON.parse(draft), screen), id: `${screen.id}~preview`, statsId: screen.id };
         } catch { /* ungültiger Entwurf (z. B. Standort leer) → gespeicherte Einstellungen zeigen */ }
       }
       const area = tracker.areaFor(screen);
       await area.ready;
-      return send(res, 200, { serverTime: Date.now(), screen, ...area.viewFor(screen) });
+      return send(res, 200, { serverTime: Date.now(), screen: publicScreen(screen), ...area.viewFor(screen) });
     }
 
     if (p === '/api/details') return send(res, 200, await details({ hex: q('hex'), callsign: q('cs') }), { 'cache-control': 'max-age=3600' });
@@ -185,7 +210,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/weather') {
       const lat = Number(q('lat')), lon = Number(q('lon'));
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return send(res, 400, { error: 'lat/lon fehlen' });
+      if (!q('lat') || !q('lon') || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return send(res, 400, { error: 'lat/lon fehlen' });
       return send(res, 200, await weather(lat, lon));
     }
 

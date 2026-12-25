@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anmelden – Flugradar</title>
+  <link rel="stylesheet" href="/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="login">
+  <main>
+    <h1>✈ Flugradar</h1>
+    <form id="login">
+      <label>Passwort <input name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="msg"></label>
+      <p id="msg" class="hint err" role="alert"></p>
+      <button class="primary" type="submit">Anmelden</button>
+    </form>
+  </main>
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

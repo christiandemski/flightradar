@@ -61,7 +61,7 @@ export function createFavorites(app, { onChange }) {
       } else line = checked ? '<span class="off">nicht in der Luft</span>' : 'wird gesucht …';
       const icao = ac ? airlineOf(ac) : null;
       return `<li class="fav ${ac ? 'on' : ''}" data-i="${i}">
-        <span class="ic">${icao ? `<img src="/api/logo/${icao}" alt="" onerror="this.replaceWith('★')">` : '★'}</span>
+        <span class="ic">${icao ? `<img src="/api/logo/${icao}" alt="" data-fallback="★">` : '★'}</span>
         <span class="main"><span class="t1">${esc(f.q)}${f.note ? ` <small>${esc(f.note)}</small>` : ''}</span><span class="t2">${line}</span></span>
         <button class="icon-btn sm" data-share="${i}" title="Link teilen" aria-label="Link teilen">↗</button>
         <button class="icon-btn sm" data-del="${i}" title="Entfernen" aria-label="Entfernen">✕</button></li>`;

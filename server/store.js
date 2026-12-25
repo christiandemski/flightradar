@@ -132,8 +132,14 @@ export class ScreenStore {
     try {
       // ältere Einträge um neue Einstellungen (Standardwerte) ergänzen
       this.screens = JSON.parse(fs.readFileSync(this.file, 'utf8')).map(x => ({ ...x, ...normalizeScreen(x, x) }));
-    } catch {
+    } catch (e) {
       this.screens = [];
+      if (e.code !== 'ENOENT') {
+        // beschädigte Datei aufheben, statt sie gleich mit einer leeren Liste zu überschreiben
+        const backup = `${this.file}.defekt-${Date.now()}`;
+        fs.renameSync(this.file, backup);
+        console.error(`Bildschirme nicht lesbar (${e.message}). Alte Datei gesichert: ${backup}`);
+      }
     }
   }
 

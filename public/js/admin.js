@@ -238,6 +238,14 @@ async function status() {
       `<div class="src"><span>${esc(s.name)}</span><span class="${s.error ? 'err' : s.ok ? 'ok' : ''}">${s.error ? esc(s.error) : s.ok ? `${s.count} Objekte` : 'wartet'}</span></div>`).join('')}` : '';
   } catch { /* egal */ }
 }
+// Abmelden nur anbieten, wenn der Server ein Passwort hat
+api('/api/meta').then(m => { $('#logoutBtn').hidden = !m.login; }).catch(() => {});
+$('#logoutBtn').addEventListener('click', async () => {
+  if (dirty && !confirm('Ungespeicherte Änderungen verwerfen und abmelden?')) return;
+  await api('/api/logout', { method: 'POST' });
+  location.href = '/login';
+});
+
 setInterval(status, 10000);
 status();
 load();

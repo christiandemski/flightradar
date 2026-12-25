@@ -33,51 +33,58 @@ function kindOf(t = '') {
   return 'adsb';
 }
 
+// Die Werte landen in HTML und Berechnungen: nur echte Zahlen und Texte übernehmen (erster brauchbarer Wert, sonst null)
+const num = (...v) => v.find(Number.isFinite) ?? null;
+const str = v => (typeof v === 'string' && v) || null;
+
 /** readsb/tar1090-JSON (adsb.fi, adsb.lol, airplanes.live, eigener Empfänger) → einheitliches Format */
 export function normReadsb(a, now, source) {
-  if (a.lat == null || a.lon == null || !a.hex) return null;
+  if (num(a.lat) == null || num(a.lon) == null || !/^~?[0-9a-f]{6}$/i.test(a.hex)) return null;
   const ground = a.alt_baro === 'ground';
-  const alt = ground ? 0 : (typeof a.alt_baro === 'number' ? a.alt_baro : a.alt_geom ?? null);
+  const alt = ground ? 0 : num(a.alt_baro, a.alt_geom);
   const flags = a.dbFlags || 0;
   return {
     id: a.hex.toLowerCase(),
     hex: a.hex.replace('~', '').toLowerCase(),
-    callsign: (a.flight || '').trim() || null,
-    reg: a.r || null,
-    icaoType: a.t || null,
-    desc: a.desc || null,
+    callsign: str(a.flight)?.trim() || null,
+    reg: str(a.r),
+    icaoType: str(a.t),
+    desc: str(a.desc),
     lat: a.lat,
     lon: a.lon,
     altFt: alt,
     onGround: ground,
-    gsKt: a.gs ?? null,
-    track: a.track ?? a.true_heading ?? a.mag_heading ?? null,
-    vrFpm: a.baro_rate ?? a.geom_rate ?? null,
-    altGeomFt: typeof a.alt_geom === 'number' ? a.alt_geom : null,
-    navAltFt: a.nav_altitude_mcp ?? a.nav_altitude_fms ?? null,
-    ias: a.ias ?? null,
-    tas: a.tas ?? null,
-    mach: a.mach ?? null,
-    heading: a.true_heading ?? a.mag_heading ?? null,
-    windDir: a.wd ?? null,
-    windKt: a.ws ?? null,
-    oatC: a.oat ?? null,
-    squawk: a.squawk || null,
-    emergency: a.emergency && a.emergency !== 'none' ? a.emergency : null,
-    category: a.category || null,
+    gsKt: num(a.gs),
+    track: num(a.track, a.true_heading, a.mag_heading),
+    vrFpm: num(a.baro_rate, a.geom_rate),
+    altGeomFt: num(a.alt_geom),
+    navAltFt: num(a.nav_altitude_mcp, a.nav_altitude_fms),
+    ias: num(a.ias),
+    tas: num(a.tas),
+    mach: num(a.mach),
+    heading: num(a.true_heading, a.mag_heading),
+    windDir: num(a.wd),
+    windKt: num(a.ws),
+    oatC: num(a.oat),
+    squawk: str(a.squawk),
+    emergency: a.emergency !== 'none' ? str(a.emergency) : null,
+    category: str(a.category),
     military: !!(flags & 1),
     pia: !!(flags & 4),
     ladd: !!(flags & 8),
-    kind: kindOf(a.type),
-    posTime: now - (a.seen_pos ?? a.seen ?? 0) * 1000,
+    kind: kindOf(str(a.type) || ''),
+    posTime: now - (num(a.seen_pos, a.seen) ?? 0) * 1000,
     source,
   };
 }
 
 function readsbSource(id, name, intervalMs, urlFn, { adaptRate = false, gapMs = 0 } = {}) {
+  let quota = null; // { remaining, until } laut letzter Antwort
   return {
     id, name, intervalMs,
     async fetch(area) {
+      // Tageskontingent: den Rest für die Bildschirme aufheben
+      if (area.live && quota && quota.remaining < 150 && Date.now() < quota.until) throw new Error('Tageskontingent fast verbraucht');
       if (gapMs) await gate(id, gapMs);
       const { res, body } = await get(urlFn(area));
       const now = Date.now();
@@ -88,6 +95,7 @@ function readsbSource(id, name, intervalMs, urlFn, { adaptRate = false, gapMs = 
         const rem = Number(res.headers.get('x-ratelimit-remaining'));
         const reset = Number(res.headers.get('x-ratelimit-reset'));
         if (Number.isFinite(rem) && Number.isFinite(reset) && reset > 0) {
+          quota = { remaining: rem, until: Date.now() + reset * 1000 };
           nextMs = Math.max(intervalMs, (reset * 1000) / Math.max(0.5, rem - 20));
         }
       }
@@ -120,6 +128,8 @@ function ognSource() {
         const type = Number(f[10]);
         if (!(age <= 180) || type === 15) continue;
         const icao = f[12] && f[12] !== '0' ? f[12].toLowerCase().padStart(6, '0') : null;
+        if (icao && !/^[0-9a-f]{6}$/.test(icao)) continue;
+        if ([0, 1, 4, 7, 8, 9].some(k => !Number.isFinite(Number(f[k])))) continue;
         const anon = f[2].startsWith('_');
         const regLooksLikeId = /^[0-9a-f]{6,8}$/i.test(f[3]);
         const gsKt = Number(f[8]) / 1.852;

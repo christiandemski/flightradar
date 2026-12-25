@@ -1,5 +1,10 @@
 // Gemeinsame Helfer für alle Ansichten
 
+// fehlende Logos (<img data-fallback="✈">) durch ein Zeichen ersetzen; Inline-onerror verbietet die CSP
+document.addEventListener('error', e => {
+  if (e.target.dataset?.fallback) e.target.replaceWith(e.target.dataset.fallback);
+}, true);
+
 const RAD = Math.PI / 180;
 
 export const COMPASS_SHORT = ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];

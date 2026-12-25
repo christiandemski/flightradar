@@ -55,7 +55,7 @@ function aircraft(hex) {
 }
 
 function planespotters(hex) {
-  if (!config.photoContact || !hex) return Promise.resolve(null);
+  if (!config.photoContact || !/^[0-9a-f]{6}$/.test(hex)) return Promise.resolve(null);
   return cached(`p:${hex}`, async () => {
     const ua = `${config.userAgent} (+${config.photoContact})`;
     const p = (await getJson(`https://api.planespotters.net/pub/photos/hex/${hex}`, ua))?.photos?.[0];
@@ -84,5 +84,6 @@ export async function weather(lat, lon) {
     sunrise: j?.daily?.sunrise?.[0], sunset: j?.daily?.sunset?.[0],
   };
   wcache.set(key, { exp: Date.now() + 10 * 60e3, value });
+  if (wcache.size > 500) wcache.delete(wcache.keys().next().value);
   return value;
 }

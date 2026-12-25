@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { normReadsb } from '../server/sources.js';
+
+test('Werte fremder Datenquellen: nur echte Zahlen, Texte und Hex-Codes', () => {
+  const a = { hex: '3c6444', lat: 50, lon: 8, flight: 'DLH1 ', gs: 400, seen_pos: 1 };
+  const ok = normReadsb(a, 5000, 'x');
+  assert.deepEqual([ok.callsign, ok.gsKt, ok.posTime], ['DLH1', 400, 4000]);
+  assert.equal(normReadsb({ ...a, hex: '"><img>' }, 0, 'x'), null);
+  assert.equal(normReadsb({ ...a, lat: '50' }, 0, 'x'), null);
+  const bad = normReadsb({ ...a, mach: '<img>', track: '<img>', true_heading: 90, flight: 5 }, 0, 'x');
+  assert.deepEqual([bad.mach, bad.track, bad.callsign], [null, 90, null]);
+});
+
+test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flugradar-'));
+  fs.writeFileSync(path.join(dir, 'screens.json'), '{kaputt');
+  const port = 8197;
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', DATA_DIR: dir, SOURCES: 'keine', ADMIN_PASSWORD: 'x', TRUST_PROXY: '1' } });
+  t.after(() => srv.kill());
+  await new Promise((res, rej) => { srv.stdout.once('data', res); srv.once('exit', () => rej(new Error('Server startet nicht'))); });
+  // http.request statt fetch: fetch würde „//“ normalisieren
+  const call = (p, { method = 'GET', headers = {}, body } = {}) => new Promise((res, rej) => {
+    const r = http.request({ port, host: '127.0.0.1', path: p, method, headers: { 'x-forwarded-for': '203.0.113.9', ...headers } }, x => {
+      let b = ''; x.on('data', d => { b += d; }); x.on('end', () => res({ status: x.statusCode, headers: x.headers, body: b }));
+    });
+    r.on('error', rej); r.end(body);
+  });
+  const json = { 'content-type': 'application/json' };
+
+  assert.ok(fs.readdirSync(dir).some(f => f.includes('.defekt-')), 'defekte Datei gesichert');
+  assert.equal((await call('//')).status, 400);
+  for (const p of ['/api/screens', '/api/status']) assert.equal((await call(p)).status, 401, p);
+  assert.equal((await call('/s/')).headers.location, '/login?next=%2Fs%2F');
+  assert.equal((await call('/s/', { headers: { 'x-forwarded-for': '' } })).headers.location, '/s/beispiel', 'Kiosk auf demselben Rechner');
+  const pub = await call('/api/screens/beispiel');
+  assert.equal(pub.status, 200);
+  assert.equal(JSON.parse(pub.body).locationQuery, undefined);
+  assert.match(pub.headers['content-security-policy'], /default-src 'self'/);
+
+  const preview = `/api/aircraft?screen=beispiel&preview=${encodeURIComponent('{"lat":1,"lon":2}')}`;
+  const loginRes = await call('/api/login', { method: 'POST', headers: json, body: '{"password":"x"}' });
+  const cookie = loginRes.headers['set-cookie'][0].split(';')[0];
+  // parallel: ohne Datenquellen wartet jede Antwort 8 s
+  const [anon, admin] = await Promise.all([call(preview), call(preview, { headers: { cookie } })]);
+  assert.equal(JSON.parse(anon.body).screen.lat, 50.1109);
+  assert.equal(JSON.parse(admin.body).screen.lat, 1);
+  assert.equal((await call('/api/screens', { method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: '{}' })).status, 400);
+
+  const bad = ip => call('/api/login', { method: 'POST', headers: { ...json, 'x-forwarded-for': ip }, body: '{"password":"y"}' });
+  for (let i = 0; i < 10; i++) await bad('198.51.100.1');
+  assert.equal((await bad('198.51.100.1')).status, 429);
+  assert.equal((await bad('198.51.100.2')).status, 401, 'andere Besucher bleiben anmeldbar');
+});

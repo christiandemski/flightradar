@@ -1,5 +1,6 @@
 import { get, gate, normReadsb, classify } from './sources.js';
 import { searchAirports } from './airports.js';
+import { limiter } from './limit.js';
 
 // IATA-Airline-Code → ICAO (für Flugnummern wie "LH400" → Rufzeichen "DLH400")
 const IATA_ICAO = {
@@ -47,8 +48,22 @@ function matchOf(ac, Q, cands) {
 }
 const RANK = { callsign: 0, hex: 0, reg: 0, cn: 1, 'callsign-prefix': 2, 'reg-prefix': 2, type: 3 };
 
-/** weltweite Suche bei adsb.fi (nur, wenn wir das Flugzeug nicht ohnehin schon kennen) */
-async function globalLookup(Q, cands) {
+// Weltweite Suchen laufen einzeln nacheinander, damit sie die Positionsabfragen am selben Dienst nicht aufhalten
+const perIp = limiter(60, Infinity);
+const MAX_WAITING = 40;
+let waiting = 0, queue = Promise.resolve();
+
+/** weltweite Suche bei adsb.fi (nur, wenn wir das Flugzeug nicht ohnehin schon kennen); undefined = gerade überlastet */
+async function globalLookup(Q, cands, ip) {
+  if (waiting >= MAX_WAITING || perIp.blocked(ip)) return undefined;
+  perIp.add(ip);
+  waiting++;
+  const job = queue.then(() => lookup(Q, cands));
+  queue = job.catch(() => {}).then(() => { waiting--; });
+  return job;
+}
+
+async function lookup(Q, cands) {
   const urls = [];
   for (const c of cands.slice(0, 2)) urls.push(`https://opendata.adsb.fi/api/v2/callsign/${encodeURIComponent(c)}`);
   if (/^[0-9A-F]{6}$/.test(Q)) urls.push(`https://opendata.adsb.fi/api/v2/hex/${Q.toLowerCase()}`);
@@ -75,7 +90,7 @@ async function globalLookup(Q, cands) {
   return [...found.values()];
 }
 
-export async function search(q, tracker, { global = true } = {}) {
+export async function search(q, tracker, { global = true, ip = '' } = {}) {
   q = String(q || '').trim().slice(0, 40);
   if (q.length < 2) return { aircraft: [], airports: [] };
   const Q = q.toUpperCase();
@@ -87,10 +102,10 @@ export async function search(q, tracker, { global = true } = {}) {
   const exact = local.some(a => RANK[a.match] <= 1);
   const [airports, remote] = await Promise.all([
     searchAirports(q),
-    global && !exact && /^[A-Z0-9\s-]{3,10}$/i.test(q) ? globalLookup(Q, cands) : [],
+    global && !exact && /^[A-Z0-9\s-]{3,10}$/i.test(q) ? globalLookup(Q, cands, ip) : [],
   ]);
   const ids = new Set(local.map(a => a.id));
-  const aircraft = [...local, ...remote.filter(a => !ids.has(a.id)).map(a => ({ ...a, match: 'global' }))];
+  const aircraft = [...local, ...(remote || []).filter(a => !ids.has(a.id)).map(a => ({ ...a, match: 'global' }))];
   for (const a of aircraft) delete a.source;
   return { aircraft, airports };
 }
@@ -99,7 +114,8 @@ export async function search(q, tracker, { global = true } = {}) {
 const EXACT = new Set(['callsign', 'reg', 'hex', 'cn', 'global']);
 const resolveCache = new Map(); // q -> { exp, value }
 
-export async function resolve(q, tracker) {
+/** Flugzeug, null = nicht gefunden, undefined = Suche gerade überlastet */
+export async function resolve(q, tracker, ip = '') {
   q = String(q || '').trim().slice(0, 20);
   if (q.length < 2) return null;
   const key = q.toUpperCase().replace(/[\s-]+/g, '');
@@ -111,7 +127,8 @@ export async function resolve(q, tracker) {
   const local = tracker.find(ac => EXACT.has(matchOf(ac, Q, cands)), 5);
   let ac = local.find(a => !a.onGround) || local[0] || null;
   if (!ac) {
-    const remote = /^[A-Z0-9\s-]{3,10}$/i.test(q) ? await globalLookup(Q, cands) : [];
+    const remote = /^[A-Z0-9\s-]{3,10}$/i.test(q) ? await globalLookup(Q, cands, ip) : [];
+    if (!remote) return undefined;
     ac = remote.find(a => !a.onGround) || remote[0] || null;
   }
   const value = ac ? (({ source, ...rest }) => rest)(ac) : null;
