@@ -47,6 +47,7 @@ test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', a
   assert.equal((await call('/admin')).headers.location, '/login?next=%2Fadmin');
   assert.equal(fs.readdirSync('public').some(n => n.endsWith('.html')), false, 'Seiten gehören nach pages/: Passenger liefert public/*.html ohne Login aus');
 
+  assert.equal(fs.existsSync('public/icons'), false, 'Apache belegt /icons/ mit eigenen Symbolen, Dateien dort wären auf dem Webspace 404');
   // PWA: Manifest und Icons müssen ohne Anmeldung ladbar sein
   const manifest = await call('/manifest.webmanifest');
   assert.equal(manifest.headers['content-type'], 'application/manifest+json');
