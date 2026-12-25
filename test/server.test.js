@@ -43,6 +43,10 @@ test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', a
   assert.equal(JSON.parse(pub.body).locationQuery, undefined);
   assert.match(pub.headers['content-security-policy'], /default-src 'self'/);
 
+  for (const p of ['/login', '/', '/s/beispiel']) assert.equal((await call(p)).status, 200, p);
+  assert.equal((await call('/admin')).headers.location, '/login?next=%2Fadmin');
+  assert.equal(fs.readdirSync('public').some(n => n.endsWith('.html')), false, 'Seiten gehören nach pages/: Passenger liefert public/*.html ohne Login aus');
+
   const preview = `/api/aircraft?screen=beispiel&preview=${encodeURIComponent('{"lat":1,"lon":2}')}`;
   const loginRes = await call('/api/login', { method: 'POST', headers: json, body: '{"password":"x"}' });
   const cookie = loginRes.headers['set-cookie'][0].split(';')[0];

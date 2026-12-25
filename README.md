@@ -101,9 +101,11 @@ Mit `pi/setup.sh` wird ein Raspberry Pi zum Kiosk: Er startet direkt ins Flugrad
 
 ## Auf den Webspace bringen (Plesk mit Node.js)
 
-1. Einmalig `cp deploy.env.example deploy.env` und ausfüllen, dann `bash deploy.sh`. Übertragen werden nur `server/`, `public/` und `package.json` aus dem letzten Commit; `data/` auf dem Server bleibt unberührt.
-2. In Plesk unter **Node.js**: Version 24, Anwendungsstamm = Ordner der Subdomain (über `httpdocs` und `app`), Startdatei `app/server/index.js`, Umgebungsvariablen `ADMIN_PASSWORD`, `PUBLIC_MAP=0` und `TRUST_PROXY=1`. Ohne `ADMIN_PASSWORD` startet die App dort absichtlich nicht.
-3. Der Web-Ordner (`httpdocs`) bleibt leer, eine `index.html` darin würde die Live-Karte verdecken.
+1. In Plesk unter **Git** dieses Repo verbinden, Bereitstellungspfad `httpdocs` (nicht `httpdocs/public`).
+2. **Hosting-Einstellungen:** Dokumentenstamm `httpdocs/public`. Apache übernimmt das erst nach etwa einer Minute.
+3. **Node.js:** ab Version 24, Stammverzeichnis der Anwendung `httpdocs`, Startdatei `server/index.js` (Plesk legt dafür eine `.plesk.startup.cjs` an).
+4. **Umgebungsvariablen:** `ADMIN_PASSWORD`, `PUBLIC_MAP=0`, `TRUST_PROXY=1` und `DATA_DIR` mit dem vollen Pfad eines Ordners außerhalb von `httpdocs` (ohne Leerzeichen davor). Ohne `ADMIN_PASSWORD` startet die App dort absichtlich nicht.
+5. Neuer Stand: in Plesk unter Git abrufen und bereitstellen, dann „App neu starten“.
 
 ## Eigener Server
 

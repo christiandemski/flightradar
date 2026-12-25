@@ -15,6 +15,8 @@ import { details, weather } from './details.js';
 import { getLogo } from './logos.js';
 import { ScreenStore, VIEWS, THEMES, normalizeScreen } from './store.js';
 
+// nicht in public/: Passenger würde /admin sonst direkt als admin.html ausliefern, an Login und Headern vorbei
+const pagesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'pages');
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 // Auf dem Webhosting (Plesk startet Node über Passenger) lieber gar nicht starten als mit offener Verwaltung
 if (globalThis.PhusionPassenger && !config.adminPassword) throw new Error('ADMIN_PASSWORD fehlt (Plesk → Node.js → Umgebungsvariablen)');
@@ -66,7 +68,7 @@ function parseBbox(v) {
 
 function serveFile(res, file) {
   const resolved = path.resolve(file);
-  if (!resolved.startsWith(publicDir)) return send(res, 403, 'Forbidden');
+  if (![publicDir, pagesDir].some(d => resolved.startsWith(d + path.sep))) return send(res, 403, 'Forbidden');
   fs.readFile(resolved, (err, data) => {
     if (err) return send(res, 404, 'Not found');
     res.writeHead(200, { 'content-type': MIME[path.extname(resolved)] || 'application/octet-stream', 'cache-control': resolved.startsWith(path.join(publicDir, 'vendor')) ? 'max-age=604800' : 'no-cache' });
@@ -103,7 +105,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 302, '', { location: `/login?next=${encodeURIComponent(p + url.search)}` });
     }
 
-    if (p === '/login') return config.adminPassword ? serveFile(res, path.join(publicDir, 'login.html')) : send(res, 302, '', { location: '/admin' });
+    if (p === '/login') return config.adminPassword ? serveFile(res, path.join(pagesDir, 'login.html')) : send(res, 302, '', { location: '/admin' });
     if (p === '/api/login' && req.method === 'POST') {
       const r = login(req, (await readBody(req)).password);
       return r.cookie ? send(res, 200, { ok: true }, { 'set-cookie': r.cookie }) : send(res, r.status, { error: r.error });
@@ -111,9 +113,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/logout' && req.method === 'POST') return send(res, 200, { ok: true }, { 'set-cookie': logoutCookie(req) });
 
     // Live-Karte; /f/<Flug> ist der Direktlink zu einem Flug (Flugnummer, Rufzeichen oder Kennzeichen)
-    if (p === '/' || /^\/f\/[\w%.-]{2,40}\/?$/.test(p)) return serveFile(res, path.join(publicDir, 'live.html'));
-    if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(publicDir, 'admin.html'));
-    if (/^\/s\/[\w-]+\/?$/.test(p)) return serveFile(res, path.join(publicDir, 'screen.html'));
+    if (p === '/' || /^\/f\/[\w%.-]{2,40}\/?$/.test(p)) return serveFile(res, path.join(pagesDir, 'live.html'));
+    if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(pagesDir, 'admin.html'));
+    if (/^\/s\/[\w-]+\/?$/.test(p)) return serveFile(res, path.join(pagesDir, 'screen.html'));
     // /s/ ohne Namen → erster Bildschirm (praktisch für den Kiosk-Start)
     if (p === '/s' || p === '/s/') {
       const first = store.list()[0];

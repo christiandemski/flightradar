@@ -1,2 +1,0 @@
-# Sonst liefert Apache /admin und /login direkt aus, ohne Weiterleitung zum Login und ohne Sicherheits-Header
-Options -MultiViews
