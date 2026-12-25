@@ -116,7 +116,7 @@ h3 { margin: 0 0 .5rem; font-size: .8rem; letter-spacing: .12em; text-transform:
 
 /* ===== Karte ===== */
 .map-wrap { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
-.map { position: absolute; inset: 0; background: var(--radar-bg); }
+.map { position: absolute; inset: 0; background: var(--radar-bg); isolation: isolate; } /* hält Leaflets z-index (bis 1000) unter Alarm, Dimmung und Hinweisen */
 .map .leaflet-tile-pane { filter: var(--map-filter); }
 .leaflet-container { font-family: var(--font); background: var(--radar-bg); }
 .leaflet-control-attribution { font-size: 9px !important; background: rgba(0, 0, 0, .35) !important; color: #aaa !important; }
