@@ -22,6 +22,8 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 // Auf dem Webhosting (Plesk startet Node über Passenger) lieber gar nicht starten als mit offener Verwaltung
 if (globalThis.PhusionPassenger && !config.adminPassword) throw new Error('ADMIN_PASSWORD fehlt (Plesk → Node.js → Umgebungsvariablen)');
 
+// beim Start gelesen: zeigt, ob die App nach einem Deploy wirklich neu gestartet ist
+const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const store = new ScreenStore(config.dataDir);
 const sources = buildSources();
 const tracker = new Tracker(sources);
@@ -130,7 +132,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 302, '', { location: first ? `/s/${encodeURIComponent(first.id)}${url.search}` : '/' });
     }
 
-    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: (mapAccess(req) && config.openaipKey) || null, login: !!config.adminPassword, admin: authorized(req) });
+    if (p === '/api/meta') return send(res, 200, { version, views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: (mapAccess(req) && config.openaipKey) || null, login: !!config.adminPassword, admin: authorized(req) });
 
     // ---------- Live-Karte ----------
     if (p === '/api/live') {
