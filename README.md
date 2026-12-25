@@ -18,6 +18,7 @@ ddev start         # alternativ in Docker, mit Auto-Neustart: https://flightrada
 * **Bildschirm:** `http://localhost:8080/s/<id>` (z. B. `/s/wohnzimmer`). Diese Adresse öffnest du im Kiosk-Browser.
   * Tasten: `1` Radar · `2` Karte · `3` Info · `4` Tafel · `5` Himmelsblick · `0` wie konfiguriert · `F` Vollbild · `A` Test-Alarm
   * Ein Klick auf die Kopfzeile wechselt zur nächsten Ansicht, ein Doppelklick schaltet Vollbild.
+  * **Display wach halten** (Option pro Bildschirm, standardmäßig an): verhindert, dass Handy oder Tablet das Display abschaltet. Browser erlauben das nur über HTTPS oder `localhost`; sonst zeigt der Bildschirm beim Öffnen einen Hinweis.
   * Änderungen in der Verwaltung übernimmt der Bildschirm automatisch, ohne Neuladen.
 
 ## Live-Karte

@@ -39,6 +39,7 @@ const DEFAULTS = {
   showSweep: true,
   showLogos: false,       // kleine Airline-Logos einblenden
   refreshSec: 3,
+  keepAwake: true,        // Display des Geräts wach halten (Browser: nur über HTTPS oder localhost)
   dimFrom: '',            // "22:00"
   dimTo: '',              // "07:00"
   dimLevel: 0.35,         // Helligkeit im Nachtmodus 0..1
@@ -106,6 +107,7 @@ export function normalizeScreen(input, base = DEFAULTS) {
   s.minAltFt = num(i.minAltFt, s.minAltFt, 0, 100000);
   s.maxAltFt = num(i.maxAltFt, s.maxAltFt, 0, 100000);
   s.refreshSec = num(i.refreshSec, s.refreshSec, 2, 60);
+  s.keepAwake = bool(i.keepAwake, s.keepAwake);
   s.dimFrom = i.dimFrom !== undefined ? time(i.dimFrom) : s.dimFrom;
   s.dimTo = i.dimTo !== undefined ? time(i.dimTo) : s.dimTo;
   s.dimLevel = num(i.dimLevel, s.dimLevel, 0.05, 1);

@@ -124,6 +124,7 @@ function read() {
     showSweep: f.showSweep.checked, showLogos: f.showLogos.checked, hideGround: f.hideGround.checked, showOgn: f.showOgn.checked,
     minAltFt: f.minAltFt.value, maxAltFt: f.maxAltFt.value,
     nightMode: f.nightMode.value, dimFrom: f.dimFrom.value, dimTo: f.dimTo.value, dimLevel: f.dimLevel.value, refreshSec: f.refreshSec.value,
+    keepAwake: f.keepAwake.checked,
   };
 }
 

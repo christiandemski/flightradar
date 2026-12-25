@@ -157,6 +157,7 @@ function applyScreen(s) {
     showView(name);
   }
   if (!prev || prev.lat !== s.lat || prev.lon !== s.lon) loadWeather();
+  if (prev?.keepAwake !== s.keepAwake) updateWakeLock();
   updateDim();
 }
 
@@ -282,23 +283,34 @@ function updateDim() {
 let alertWake = false;
 const alerts = createAlerts(ctx, { onActive(wake) { alertWake = wake; updateDim(); } });
 
-// Mauszeiger ausblenden & Bildschirm wach halten (Tablet/Kiosk)
+// Mauszeiger ausblenden (Tablet/Kiosk)
 let cursorTimer = setTimeout(() => document.body.classList.add('nocursor'), 3000); // auch ohne Mausbewegung ausblenden
 addEventListener('mousemove', () => {
   document.body.classList.remove('nocursor');
   clearTimeout(cursorTimer);
   cursorTimer = setTimeout(() => document.body.classList.add('nocursor'), 3000);
 });
-async function wakeLock() {
-  try { await navigator.wakeLock?.request('screen'); } catch { /* nicht unterstützt */ }
+
+// Display wach halten (optional); der Browser gibt die Sperre frei, sobald die Seite in den Hintergrund geht
+let wakeLock = null;
+async function updateWakeLock() {
+  if (previewMode || document.visibilityState !== 'visible') return;
+  if (!ctx.screen?.keepAwake) { wakeLock?.release(); wakeLock = null; return; }
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    // während des Wartens abgeschaltet oder schon von einem zweiten Aufruf geholt
+    if (!ctx.screen.keepAwake || (wakeLock && !wakeLock.released)) lock.release(); else wakeLock = lock;
+  } catch {
+    toast(isSecureContext ? 'Display wach halten wird hier nicht unterstützt' : 'Display wach halten geht nur über HTTPS', 6000);
+  }
 }
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wakeLock());
+document.addEventListener('visibilitychange', updateWakeLock);
 
 tickClock();
 setInterval(tickClock, 1000);
 setInterval(loadWeather, 10 * 60e3);
 setInterval(updateDim, 30e3);
-wakeLock();
 poll();
 
 window.__flugradar = { ctx, labelOf, testAlert: () => alerts.test() };
