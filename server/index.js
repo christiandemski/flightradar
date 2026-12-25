@@ -13,6 +13,7 @@ import { buildSources } from './sources.js';
 import { Tracker } from './tracker.js';
 import { details, weather } from './details.js';
 import { getLogo } from './logos.js';
+import { FlightLog } from './flights.js';
 import { ScreenStore, VIEWS, THEMES, normalizeScreen } from './store.js';
 
 // nicht in public/: Passenger würde /admin sonst direkt als admin.html ausliefern, an Login und Headern vorbei
@@ -24,6 +25,8 @@ if (globalThis.PhusionPassenger && !config.adminPassword) throw new Error('ADMIN
 const store = new ScreenStore(config.dataDir);
 const sources = buildSources();
 const tracker = new Tracker(sources);
+const flightLog = new FlightLog(config.dataDir, q => resolve(q, tracker, 'aufzeichnung'), async ac => (await details({ callsign: ac.callsign })).route);
+setInterval(() => flightLog.tick(), 15e3);
 
 if (!store.list().length) {
   store.create({ name: 'Beispiel', locationQuery: 'Frankfurt am Main', label: 'Frankfurt am Main', lat: 50.1109, lon: 8.6821, radiusKm: 60 });
@@ -101,7 +104,7 @@ const server = http.createServer(async (req, res) => {
     const mapApi = ['/', '/api/live', '/api/trail', '/api/search', '/api/airports', '/api/metar', '/api/watch'].includes(p) || p.startsWith('/f/');
     // Liste und Status verraten alle Standorte; der Kiosk auf demselben Rechner braucht /s/ und die Liste
     const listing = p === '/s' || p === '/s/' || (p === '/api/screens' && req.method === 'GET');
-    const needsAuth = (listing && !isLocal(req)) || p === '/api/status' || p === '/admin' || p === '/admin/' || p === '/api/geocode' || (p.startsWith('/api/screens') && req.method !== 'GET');
+    const needsAuth = (listing && !isLocal(req)) || p === '/api/status' || p === '/admin' || p === '/admin/' || p === '/api/geocode' || p === '/api/favorites' || p.startsWith('/api/flights/') || (p.startsWith('/api/screens') && req.method !== 'GET');
     // Teilen-Link (?k=…): gilt sofort für diese Seite, das Cookie danach für die Abfragen der Karte
     const guest = (p === '/' || p.startsWith('/f/')) && !authorized(req) && guestCookie(req, q('k'));
     if (guest) res.setHeader('set-cookie', guest);
@@ -127,7 +130,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 302, '', { location: first ? `/s/${encodeURIComponent(first.id)}${url.search}` : '/' });
     }
 
-    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: (mapAccess(req) && config.openaipKey) || null, login: !!config.adminPassword });
+    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: (mapAccess(req) && config.openaipKey) || null, login: !!config.adminPassword, admin: authorized(req) });
 
     // ---------- Live-Karte ----------
     if (p === '/api/live') {
@@ -179,6 +182,16 @@ const server = http.createServer(async (req, res) => {
       }));
       return send(res, 200, { serverTime: Date.now(), results });
     }
+
+    // Merkliste und aufgezeichnete Flüge (nur angemeldet)
+    if (p === '/api/favorites') {
+      if (req.method === 'POST') flightLog.add((await readBody(req)).items);
+      else if (req.method === 'DELETE') flightLog.remove(q('q'), q('date'));
+      return send(res, 200, flightLog.view());
+    }
+    const fm = p.match(/^\/api\/flights\/([\w-]+)$/);
+    if (fm && req.method === 'DELETE') return flightLog.removeFlight(fm[1]) ? send(res, 200, flightLog.view()) : send(res, 404, { error: 'Flug nicht gefunden' });
+    if (fm) { const f = flightLog.get(fm[1]); return f ? send(res, 200, f) : send(res, 404, { error: 'Flug nicht gefunden' }); }
 
     if (p === '/api/screens') {
       if (req.method === 'GET') return send(res, 200, store.list());

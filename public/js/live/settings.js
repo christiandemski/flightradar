@@ -11,7 +11,7 @@ export const DEFAULTS = {
     onlyMil: false, onlyHidden: false, onlyFav: false, minAlt: 0, maxAlt: 60000,
   },
   view: { lat: 50.11, lon: 8.68, z: 8 },
-  favorites: [],          // [{ q: 'LH400', note: 'Anna' }]
+  favorites: [],          // [{ q: 'LH400', note: 'Anna', date: '2026-12-27' oder '', synced: true wenn auf dem Server }]
 };
 
 function merge(def, val) {
@@ -39,13 +39,23 @@ export function filterActive() {
 }
 
 // Favoriten: Flugzeug-IDs, die zu einem gespeicherten Flug gehören (füllt favorites.js)
-export const favState = { ids: new Set() };
-const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const favState = { ids: new Set(), flights: [] }; // flights: aufgezeichnete Flüge vom Server
+export const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** aufgezeichneter Flug zu einem Eintrag mit Datum */
+export const flightOf = f => (f.date && favState.flights.find(x => x.date === f.date && [x.q, x.callsign, x.reg].some(k => norm(k) === norm(f.q)))) || null;
+/** ist der Eintrag jetzt aktuell? Ohne Datum immer, sonst am Abflugtag (Nachtflüge bis zum nächsten Mittag) */
+export function isDue(f) {
+  if (!f.date) return true;
+  const fl = flightOf(f);
+  if (fl) return !fl.over;
+  const h = (Date.now() - new Date(`${f.date}T00:00`)) / 3600e3;
+  return h >= 0 && h < 36;
+}
 export function isFav(ac) {
   if (!ac) return false;
   if (favState.ids.has(ac.id)) return true;
   const keys = [ac.callsign, ac.reg, ac.hex, ac.cn].filter(Boolean).map(norm);
-  return settings.favorites.some(f => keys.includes(norm(f.q)));
+  return settings.favorites.some(f => isDue(f) && keys.includes(norm(f.q)));
 }
 
 /** Flugzeug nach den Filtereinstellungen anzeigen? */

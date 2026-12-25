@@ -40,7 +40,7 @@ export function createPanel(app) {
       const key = favKey(ac, app.details(ac));
       if (act === 'fav') {
         const saved = app.favorites.findFor(ac);
-        if (saved) { app.favorites.remove(saved); app.toast(`${saved} aus den Favoriten entfernt`); }
+        if (saved) { app.favorites.remove(saved).then(ok => { if (ok) app.toast(`${saved.q} aus den Favoriten entfernt`); update(); }); }
         else if (app.favorites.add(key)) app.toast(`${key} in den Favoriten gespeichert`);
         update();
       } else if (!ac.callsign && !ac.reg) {

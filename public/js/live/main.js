@@ -341,7 +341,7 @@ const layersUi = app.layersUi = createLayers(map, app, {
   onUnits: () => { app.fmt = makeFmt(settings.units); layer.redraw(); panel.update(); },
   onLabels: () => layer.redraw(),
 });
-app.favorites = createFavorites(app, { onChange: () => { layersUi.syncDot(); layer.redraw(); status(); panel.update(); } });
+app.favorites = createFavorites(app, map, { server: !!meta.admin, onChange: () => { layersUi.syncDot(); layer.redraw(); status(); panel.update(); } });
 app.closeSheets = except => {
   if (except !== 'layers') layersUi.close();
   if (except !== 'favs') app.favorites.close();

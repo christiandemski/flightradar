@@ -44,7 +44,7 @@ test('Server: Teilen-Link öffnet die Karte, sonst nichts; Flugdetails begrenzt'
   assert.equal((await get('/api/trail?id=abc')).status, 401);
   assert.equal((await get('/api/trail?id=abc', { cookie })).status, 200);
   assert.equal((await get('/admin', { cookie })).status, 302);
-  for (const p of ['/api/status', '/api/screens', '/api/geocode?q=x']) assert.equal((await get(p, { cookie })).status, 401, p);
+  for (const p of ['/api/status', '/api/screens', '/api/geocode?q=x', '/api/favorites', '/api/flights/x']) assert.equal((await get(p, { cookie })).status, 401, p);
 
   for (let i = 0; i < 60; i++) assert.equal((await get('/api/details')).status, 200);
   assert.equal((await get('/api/details')).status, 429);

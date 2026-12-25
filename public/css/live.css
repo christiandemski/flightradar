@@ -234,3 +234,6 @@ a { color: var(--accent); }
 .icon-btn.sm { width: 28px; height: 28px; font-size: 13px; color: var(--muted); }
 .btn.fav-on { color: var(--accent2); border-color: rgba(255, 181, 71, .5); }
 .banner { cursor: pointer; user-select: text; }
+.fav-group { margin-top: 8px; padding: 0 8px; font-weight: 600; color: var(--accent2); }
+.fav-date { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.favs .range input { width: 100%; margin-top: 3px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }

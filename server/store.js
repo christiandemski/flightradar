@@ -125,6 +125,23 @@ function slug(name) {
   return base || 'screen';
 }
 
+/** JSON-Datei lesen; eine beschädigte wird aufgehoben, statt sie gleich mit dem Standardwert zu überschreiben */
+export function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+    if (e.code !== 'ENOENT') {
+      const backup = `${file}.defekt-${Date.now()}`;
+      fs.renameSync(file, backup);
+      console.error(`${path.basename(file)} nicht lesbar (${e.message}). Alte Datei gesichert: ${backup}`);
+    }
+    return fallback;
+  }
+}
+
+export function writeJson(file, data) {
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(data));
+  fs.renameSync(`${file}.tmp`, file);
+}
+
 export class ScreenStore {
   constructor(dir) {
     this.file = path.join(dir, 'screens.json');
