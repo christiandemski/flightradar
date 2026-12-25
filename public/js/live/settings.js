@@ -5,6 +5,7 @@ export const DEFAULTS = {
   base: 'dark',
   overlays: { airports: true, rain: false, night: false, airspace: false },
   labels: true,
+  logos: true,
   units: 'metric',
   filter: {
     airliner: true, light: true, heli: true, glider: true, ground: false, flarm: true,

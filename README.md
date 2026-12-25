@@ -30,6 +30,7 @@ ddev start         # alternativ in Docker, mit Auto-Neustart: https://flightrada
 * **Teilen:** „↗ Teilen“ erzeugt einen Direktlink wie `/f/DLH400` (auf dem Handy über das Teilen-Menü). Ist der Flug noch nicht in der Luft, zeigt die Seite das an und wählt ihn automatisch aus, sobald er startet. Flugzeuge ohne Rufzeichen und Kennzeichen (z. B. FLARM) bekommen einen Link `/#ac=<id>`. Braucht die Karte ein Passwort (`PUBLIC_MAP=0`), enthält der Link einen Schlüssel (`?k=…`): Wer ihn öffnet, sieht 14 Tage lang die Live-Karte ohne Anmeldung, aber nicht die Verwaltung. Einzelne Links lassen sich nicht zurückziehen; ein neues Passwort macht alle ungültig.
 * **Suche** (Taste `/`): Flugnummer (`LH 400`, `FR1234`), Rufzeichen (`DLH400`), Kennzeichen (`D-AIXA` oder `DAIXA`), ICAO-Hex, Typ (`A388`) und Flughäfen (Name, Stadt, IATA/ICAO). Flugzeuge außerhalb des Ausschnitts findet die Suche weltweit über adsb.fi.
 * **Karten:** Dunkel, Straße, Grau (OpenStreetMap), Gelände (OpenTopoMap), Satellit (Esri)
+* **Airline-Logos:** stehen auf der Karte neben der Beschriftung, abschaltbar unter „Ebenen“.
 * **Ebenen:** Flughäfen (OurAirports, Klick zeigt das aktuelle METAR), Regenradar (RainViewer), Tag/Nacht-Grenze, Lufträume (openAIP, nur mit `OPENAIP_KEY`)
 * **Filter:** Flugzeugklassen, FLARM, am Boden, nur Militär, nur bei FR24 gesperrte, Höhenbereich. Einheiten metrisch oder Luftfahrt.
 * Einstellungen und Kartenausschnitt merkt sich der Browser. Die Ansicht funktioniert auch auf dem Handy.

@@ -1,5 +1,5 @@
 // Alle Flugzeuge auf einer Canvas-Ebene – schnell genug auch für mehrere tausend Positionen
-import { ICONS, altColor, extrapolate, labelOf } from '../common.js';
+import { ICONS, altColor, drawLogo, extrapolate, labelOf, logoFor, onLogoLoaded } from '../common.js';
 import { settings, isFav } from './settings.js';
 
 const RAD = Math.PI / 180;
@@ -31,6 +31,7 @@ export function createAircraftLayer(map, app) {
   resize();
 
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+  onLogoLoaded(schedule);
   map.on('move', schedule);
   map.on('resize', () => { resize(); schedule(); });
   map.on('zoomstart', () => { canvas.style.visibility = 'hidden'; });
@@ -151,18 +152,23 @@ export function createAircraftLayer(map, app) {
         const l1 = labelOf(ac);
         const l2 = twoLines ? [app.fmt.altShort(ac.altFt, ac.onGround), ac.icaoType].filter(Boolean).join(' · ') : '';
         const tw = Math.max(g.measureText(l1).width, l2 ? g.measureText(l2).width * 0.9 : 0);
-        const r = { x: x + size * 0.55, y: y - 7, w: tw + 4, h: l2 ? 27 : 14 };
+        const h = l2 ? 27 : 14;
+        const logo = app.settings.logos ? logoFor(ac) : null;
+        const lw = logo ? h + 1 : 0; // Logo so hoch wie die Beschriftung
+        const r = { x: x + size * 0.55, y: y - 7, w: lw + tw + 4, h };
         if (ac.id !== app.selectedId && !items[i].fav && !free(r)) continue;
         placed.push(r);
+        if (logo) drawLogo(g, logo, r.x, r.y - 1, h - 2);
+        const tx = r.x + lw;
         g.lineWidth = 3;
         g.strokeStyle = 'rgba(5, 10, 20, .85)';
         g.fillStyle = '#ffffff';
         g.font = '600 11.5px Inter, system-ui, sans-serif';
-        g.strokeText(l1, r.x, r.y); g.fillText(l1, r.x, r.y);
+        g.strokeText(l1, tx, r.y); g.fillText(l1, tx, r.y);
         if (l2) {
           g.font = '500 10.5px Inter, system-ui, sans-serif';
           g.fillStyle = '#c9d6ea';
-          g.strokeText(l2, r.x, r.y + 13); g.fillText(l2, r.x, r.y + 13);
+          g.strokeText(l2, tx, r.y + 13); g.fillText(l2, tx, r.y + 13);
         }
       }
     }

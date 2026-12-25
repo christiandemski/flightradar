@@ -192,6 +192,7 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
       ${chk('overlays.night', 'Tag/Nacht-Grenze')}
       ${openaipKey ? chk('overlays.airspace', 'Lufträume', 'openAIP') : ''}
       ${chk('labels', 'Beschriftungen', 'Rufzeichen, ab Zoomstufe 9 mit Höhe und Typ')}
+      ${chk('logos', 'Airline-Logos', 'neben der Beschriftung')}
       <h4>Einheiten</h4>
       <div class="seg" id="units"><button type="button" data-u="metric" aria-pressed="${settings.units === 'metric'}" class="${settings.units === 'metric' ? 'on' : ''}">Metrisch (m, km/h)</button><button type="button" data-u="aviation" aria-pressed="${settings.units === 'aviation'}" class="${settings.units === 'aviation' ? 'on' : ''}">Luftfahrt (ft, kt)</button></div>
       <h4>Filter</h4>
@@ -229,7 +230,7 @@ export function createLayers(map, app, { openaipKey, onFilter, onUnits, onLabels
     save();
     dot.hidden = !filterActive();
     if (grp === 'overlays') applyOverlays();
-    else if (grp === 'labels') onLabels();
+    else if (grp === 'labels' || grp === 'logos') onLabels();
     else onFilter();
   });
   sheet.addEventListener('click', e => {
