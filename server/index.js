@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { config } from './config.js';
-import { authorized, login, logoutCookie } from './auth.js';
+import { authorized, guestCookie, login, logoutCookie, mapAccess, shareKey } from './auth.js';
 import { clientIp, isLocal, limiter } from './limit.js';
 import { geocode, distanceKm } from './geo.js';
 import { airportsIn, loadAirports, metar } from './airports.js';
@@ -37,6 +37,7 @@ const MIME = {
 // Bilder kommen von wechselnden Karten- und Fotodiensten, alles andere nur von hier. frame-ancestors 'self': Vorschau in der Verwaltung
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.rainviewer.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 const newAreas = limiter(20, 60); // neue Abfragegebiete der Live-Karte pro Minute: je Absender / insgesamt
+const detailHits = limiter(60, 300); // Flugdetails sind ohne Anmeldung abrufbar (Bildschirme) und fragen fremde Dienste ab
 
 /** Bildschirm ohne den eingegebenen Ort (kann eine Adresse sein) und ohne Verwaltungsdaten */
 const publicScreen = ({ locationQuery, aliases, createdAt, updatedAt, ...s }) => s;
@@ -90,6 +91,7 @@ async function readBody(req) {
 const server = http.createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('content-security-policy', CSP);
+  res.setHeader('x-robots-tag', 'noindex, nofollow');
   if (!URL.canParse(req.url, 'http://localhost')) return send(res, 400, 'Ungültige Adresse'); // z. B. „//“
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
@@ -99,8 +101,11 @@ const server = http.createServer(async (req, res) => {
     const mapApi = ['/', '/api/live', '/api/trail', '/api/search', '/api/airports', '/api/metar', '/api/watch'].includes(p) || p.startsWith('/f/');
     // Liste und Status verraten alle Standorte; der Kiosk auf demselben Rechner braucht /s/ und die Liste
     const listing = p === '/s' || p === '/s/' || (p === '/api/screens' && req.method === 'GET');
-    const needsAuth = (listing && !isLocal(req)) || p === '/api/status' || p === '/admin' || p === '/admin/' || p === '/api/geocode' || (p.startsWith('/api/screens') && req.method !== 'GET') || (mapApi && !config.publicMap);
-    if (needsAuth && !authorized(req)) {
+    const needsAuth = (listing && !isLocal(req)) || p === '/api/status' || p === '/admin' || p === '/admin/' || p === '/api/geocode' || (p.startsWith('/api/screens') && req.method !== 'GET');
+    // Teilen-Link (?k=…): gilt sofort für diese Seite, das Cookie danach für die Abfragen der Karte
+    const guest = (p === '/' || p.startsWith('/f/')) && !authorized(req) && guestCookie(req, q('k'));
+    if (guest) res.setHeader('set-cookie', guest);
+    if ((needsAuth && !authorized(req)) || (mapApi && !guest && !mapAccess(req))) {
       if (p.startsWith('/api/')) return send(res, 401, { error: 'Nicht angemeldet. Bitte unter /login anmelden.' });
       return send(res, 302, '', { location: `/login?next=${encodeURIComponent(p + url.search)}` });
     }
@@ -122,7 +127,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 302, '', { location: first ? `/s/${encodeURIComponent(first.id)}${url.search}` : '/' });
     }
 
-    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: ((config.publicMap || authorized(req)) && config.openaipKey) || null, login: !!config.adminPassword });
+    if (p === '/api/meta') return send(res, 200, { views: VIEWS, themes: THEMES, sources: sources.map(s => ({ id: s.id, name: s.name })), openaipKey: (mapAccess(req) && config.openaipKey) || null, login: !!config.adminPassword });
 
     // ---------- Live-Karte ----------
     if (p === '/api/live') {
@@ -146,6 +151,7 @@ const server = http.createServer(async (req, res) => {
       const partial = distanceKm(area.lat, area.lon, clat, clon) + need > area.radiusKm * 1.02;
       return send(res, 200, {
         serverTime: Date.now(),
+        shareKey: shareKey(req),
         coverage: { lat: area.lat, lon: area.lon, radiusKm: Math.round(area.radiusKm) },
         partial,
         aircraft: area.liveView(b),
@@ -203,7 +209,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { serverTime: Date.now(), screen: publicScreen(screen), ...area.viewFor(screen) });
     }
 
-    if (p === '/api/details') return send(res, 200, await details({ hex: q('hex'), callsign: q('cs') }), { 'cache-control': 'max-age=3600' });
+    if (p === '/api/details') {
+      const ip = clientIp(req);
+      if (detailHits.blocked(ip)) return send(res, 429, { error: 'Zu viele Abfragen. Bitte kurz warten.' });
+      detailHits.add(ip);
+      return send(res, 200, await details({ hex: q('hex'), callsign: q('cs') }), { 'cache-control': 'max-age=3600' });
+    }
 
     const lm = p.match(/^\/api\/logo\/([A-Za-z]{3})$/);
     if (lm) {

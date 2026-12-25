@@ -48,7 +48,10 @@ function pumpDetails() {
     const { key, ac } = detailQueue.shift();
     detailActive++;
     fetch(`/api/details?hex=${encodeURIComponent(ac.hex || '')}&cs=${encodeURIComponent(ac.callsign || '')}`)
-      .then(r => (r.ok ? r.json() : null))
+      .then(r => {
+        if (r.status === 429) setTimeout(() => detailCache.delete(key), 60e3); // später noch einmal versuchen
+        return r.ok ? r.json() : null;
+      })
       .then(d => { detailCache.set(key, d); scheduleRender(); })
       .catch(() => {})
       .finally(() => { detailActive--; pumpDetails(); });

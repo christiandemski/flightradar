@@ -99,7 +99,10 @@ app.details = ac => {
   if (hit) return hit.value;
   detCache.set(key, { value: undefined });
   fetch(`/api/details?hex=${encodeURIComponent(ac.hex || '')}&cs=${encodeURIComponent(ac.callsign || '')}`)
-    .then(r => r.json())
+    .then(r => {
+      if (r.status === 429) setTimeout(() => detCache.delete(key), 60e3); // später noch einmal versuchen
+      return r.ok ? r.json() : null;
+    })
     .then(v => { detCache.set(key, { value: v }); if (ac.id === app.selectedId) panel.update(); })
     .catch(() => detCache.set(key, { value: null }));
   return undefined;
@@ -121,7 +124,7 @@ async function poll() {
       return;
     }
     // Anmeldung abgelaufen: die installierte App hat keinen Neu-laden-Knopf
-    if (res.status === 401) return location.assign(`/login?next=${encodeURIComponent(location.pathname)}${location.hash}`);
+    if (res.status === 401) return location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}${location.hash}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (offline) { offline = false; toast('Wieder verbunden', 2000); }
     apply(await res.json());
@@ -138,6 +141,7 @@ async function poll() {
 
 function apply(j) {
   app.serverOffset = j.serverTime - Date.now();
+  app.shareKey = j.shareKey;
   const next = new Map();
   for (const ac of j.aircraft) next.set(ac.id, ac);
   // gewähltes Flugzeug behalten, auch wenn es gerade nicht gemeldet wird
@@ -300,12 +304,15 @@ function writeHash() {
   p.set('ll', `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`);
   const keepPath = linkedQuery && (app.selectedId === linkedId || !linkedId);
   if (app.selectedId && !keepPath) p.set('ac', app.selectedId);
-  history.replaceState(null, '', `${keepPath ? location.pathname : '/'}#${p.toString().replace(/%2C/g, ',')}`);
+  // ?k= (Teilen-Link) behalten: „In Safari öffnen“ aus WhatsApp & Co. hat dort noch kein Cookie
+  history.replaceState(null, '', `${keepPath ? location.pathname : '/'}${location.search}#${p.toString().replace(/%2C/g, ',')}`);
 }
 
-/** Direktlink teilen: Flug (/f/LH400) oder Flugzeug (#ac=hex) */
+/** Direktlink teilen: Flug (/f/LH400) oder Flugzeug (#ac=hex); mit Schlüssel, wenn die Karte ein Passwort braucht */
 app.share = async (flight, title, btn, path) => {
-  const url = `${location.origin}${path || `/f/${encodeURIComponent(flight.replace(/\s+/g, ''))}`}`;
+  const u = new URL(path || `/f/${encodeURIComponent(flight.replace(/\s+/g, ''))}`, location.origin);
+  if (app.shareKey) u.searchParams.set('k', app.shareKey);
+  const url = u.href;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ title, url }); return; } catch { /* abgebrochen → kopieren */ }
   }
