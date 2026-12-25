@@ -5,7 +5,7 @@ const list = (v, d) => (v ?? d).split(',').map(s => s.trim()).filter(Boolean);
 export const config = {
   port: Number(process.env.PORT || 8080),
   host: process.env.HOST || '0.0.0.0',
-  dataDir: path.resolve(process.env.DATA_DIR || 'data'),
+  dataDir: path.resolve(process.env.DATA_DIR || path.join(import.meta.dirname, '../data')),
   // Reihenfolge egal – alle Quellen werden zusammengeführt (Dedup per ICAO-Hex)
   sources: list(process.env.SOURCES, 'adsbfi,adsblol,ogn'),
   // z. B. http://raspberrypi.local/tar1090/data/aircraft.json (eigener ADS-B-Empfänger)

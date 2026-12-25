@@ -16,6 +16,9 @@ import { getLogo } from './logos.js';
 import { ScreenStore, VIEWS, THEMES, normalizeScreen } from './store.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Auf dem Webhosting (Plesk startet Node über Passenger) lieber gar nicht starten als mit offener Verwaltung
+if (globalThis.PhusionPassenger && !config.adminPassword) throw new Error('ADMIN_PASSWORD fehlt (Plesk → Node.js → Umgebungsvariablen)');
+
 const store = new ScreenStore(config.dataDir);
 const sources = buildSources();
 const tracker = new Tracker(sources);

@@ -1,5 +1,6 @@
 node_modules/
 data/
 .env
+deploy.env
 .idea/
 __pycache__/

@@ -99,7 +99,13 @@ Stammdaten/Route: adsbdb.com · Fotos: adsbdb (airport-data.com) oder planespott
 
 Mit `pi/setup.sh` wird ein Raspberry Pi zum Kiosk: Er startet direkt ins Flugradar im Vollbild, optional mit dem Server auf dem Pi. In der Verwaltung lässt sich dann auch „Display nachts ausschalten“ wählen. Anleitung: [pi/README.md](pi/README.md).
 
-## Später: flightradar.codekorb.de
+## Auf den Webspace bringen (Plesk mit Node.js)
+
+1. Einmalig `cp deploy.env.example deploy.env` und ausfüllen, dann `bash deploy.sh`. Übertragen werden nur `server/`, `public/` und `package.json` aus dem letzten Commit; `data/` auf dem Server bleibt unberührt.
+2. In Plesk unter **Node.js**: Version 24, Anwendungsstamm = Ordner der Subdomain (über `httpdocs` und `app`), Startdatei `app/server/index.js`, Umgebungsvariablen `ADMIN_PASSWORD`, `PUBLIC_MAP=0` und `TRUST_PROXY=1`. Ohne `ADMIN_PASSWORD` startet die App dort absichtlich nicht.
+3. Der Web-Ordner (`httpdocs`) bleibt leer, eine `index.html` darin würde die Live-Karte verdecken.
+
+## Eigener Server
 
 Den Server hinter einen Reverse-Proxy (Caddy/nginx) stellen und `ADMIN_PASSWORD` setzen.
 Dazu `HOST=127.0.0.1` (Port nur für den Proxy) und `TRUST_PROXY=1`. Der Proxy muss `X-Forwarded-For` und `X-Forwarded-Proto` setzen (Caddy macht das von selbst). Als Dienst `npm start` mit automatischem Neustart nutzen, nicht `npm run dev`.
