@@ -11,6 +11,7 @@ import { airportsIn, loadAirports, metar } from './airports.js';
 import { search, resolve } from './search.js';
 import { buildSources } from './sources.js';
 import { Tracker } from './tracker.js';
+import { withEarlier } from './tracks.js';
 import { details, weather } from './details.js';
 import { getLogo } from './logos.js';
 import { FlightLog } from './flights.js';
@@ -166,7 +167,10 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/trail') {
       const id = String(q('id') || '').toLowerCase();
       if (!/^[\w~-]{3,20}$/.test(id)) return send(res, 400, { error: 'id fehlt' });
-      return send(res, 200, { id, trail: tracker.trailFor(id) });
+      const own = tracker.trailFor(id);
+      // nur bekannte Flugzeuge nachschlagen: das Tageskontingent bei OpenSky ist klein
+      const known = own.length || tracker.find(ac => ac.id === id && !ac.onGround, 1).length;
+      return send(res, 200, { id, trail: known ? await withEarlier(id, own) : own });
     }
     if (p === '/api/search') return send(res, 200, await search(q('q'), tracker, { global: q('global') !== '0', ip: clientIp(req) }));
     if (p === '/api/airports') {

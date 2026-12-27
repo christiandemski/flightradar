@@ -176,7 +176,15 @@ export function createAircraftLayer(map, app) {
 
   return {
     setData(arr) { list = arr; schedule(); },
-    setTrail(pts) { trail = pts || []; schedule(); },
+    setTrail(pts) {
+      let next = null;
+      trail = [...(pts || [])].reverse().map(p => {
+        const lon = next === null ? p[1] : p[1] + Math.round((next - p[1]) / 360) * 360; // über die Datumsgrenze hinweg
+        next = lon;
+        return [p[0], lon, p[2]];
+      }).reverse();
+      schedule();
+    },
     setCoverage(c) { coverage = c; schedule(); },
     redraw: schedule,
     /** Flugzeug unter einem Bildschirmpunkt (oder null) */

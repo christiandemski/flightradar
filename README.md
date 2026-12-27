@@ -23,7 +23,7 @@ ddev start         # alternativ in Docker, mit Auto-Neustart: https://flightrada
 
 ## Live-Karte
 
-* **Flugzeuge anklicken:** Das Panel zeigt Foto, Airline mit Logo, Route mit Fortschritt und Restflugzeit sowie Typ, Kennzeichen und Halter. Dazu kommen Höhe (barometrisch, GPS, eingestellte Zielhöhe), Geschwindigkeiten (Grund, TAS/IAS, Mach), Wind und Außentemperatur (soweit gesendet), Squawk, Signalart, Datenquellen und ein Höhen-/Geschwindigkeitsprofil. Die Spur reicht bis zu 60 Minuten zurück, ab dem Zeitpunkt, an dem der Server das Flugzeug zum ersten Mal sieht.
+* **Flugzeuge anklicken:** Das Panel zeigt Foto, Airline mit Logo, Route mit Fortschritt und Restflugzeit sowie Typ, Kennzeichen und Halter. Dazu kommen Höhe (barometrisch, GPS, eingestellte Zielhöhe), Geschwindigkeiten (Grund, TAS/IAS, Mach), Wind und Außentemperatur (soweit gesendet), Squawk, Signalart, Datenquellen und ein Höhen-/Geschwindigkeitsprofil. Die Spur zeigt den bisherigen Flug: die letzten bis zu 60 Minuten aus eigenen Daten, alles davor von OpenSky (gröber, ohne Geschwindigkeit). Ohne Anmeldung erlaubt OpenSky rund 100 Abfragen am Tag; danach, und bei Flugzeugen ohne ICAO-Kennung (FLARM), bleibt es bei den eigenen Daten.
 * **Folgen:** Die Karte wandert mit dem Flugzeug mit.
 * **Favoriten** (★ oben rechts): Flugnummern, Rufzeichen oder Kennzeichen mit Notiz speichern, z. B. „LH 400 – Anna nach New York“, oder im Detail-Panel mit „☆ Merken“. Die Liste zeigt, wer gerade fliegt (weltweit, nicht nur im Ausschnitt), ein Klick springt zum Flug. Auf der Karte haben Favoriten einen goldenen Ring und sind immer beschriftet. „Nur Favoriten“ blendet alles andere aus. Mit Abflugtag gilt ein Eintrag nur für den Flug an diesem Tag (Ortszeit am Startflughafen); Einträge mit derselben Person oder Reise stehen zusammen. Angemeldet liegt die Liste auf dem Server und ist auf allen Geräten gleich, sonst im Browser.
 * **Vergangene Flüge:** Der Server zeichnet gemerkte Flüge auf, auch wenn keine Seite offen ist (etwa ein Punkt pro Minute, unter `DATA_DIR/flights`). In den Favoriten nach Zeitraum filtern, Antippen zeigt die Strecke auf der Karte. Wo kein Empfänger steht, z. B. über dem Atlantik, bleibt eine Lücke. Nur angemeldet sichtbar. Aufzeichnen klappt nur, solange der Server läuft: Unter Plesk darf Passenger die App nicht wegen Inaktivität beenden.
@@ -88,7 +88,7 @@ Die Community-Netze oben filtern nicht. Solche Flugzeuge bekommen das Abzeichen 
 Was trotzdem fehlen kann: Flugzeuge ganz ohne Positionssender (nur Mode-S/Mode-C, ohne MLAT-Abdeckung).
 Dagegen hilft ein **eigener Empfänger** (RTL-SDR-Stick + 1090-MHz-Antenne am Pi, `readsb`) und optional ein OGN-Empfänger (868 MHz).
 
-Stammdaten/Route: adsbdb.com · Fotos: adsbdb (airport-data.com) oder planespotters.net (`PHOTO_CONTACT` setzen) · Wetter: Open-Meteo · Geocoding: OpenStreetMap Nominatim · Flughäfen: OurAirports (gemeinfrei, monatlich nach `data/airports.json` geladen) · METAR: aviationweather.gov
+Stammdaten/Route: adsbdb.com · bisherige Flugspur: [OpenSky Network](https://opensky-network.org) · Fotos: adsbdb (airport-data.com) oder planespotters.net (`PHOTO_CONTACT` setzen) · Wetter: Open-Meteo · Geocoding: OpenStreetMap Nominatim · Flughäfen: OurAirports (gemeinfrei, monatlich nach `data/airports.json` geladen) · METAR: aviationweather.gov
 
 ## Konfiguration (`.env`, siehe `.env.example`)
 
