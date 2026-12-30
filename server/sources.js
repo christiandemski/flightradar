@@ -111,10 +111,32 @@ const OGN_TYPES = {
   12: 'Luftschiff', 13: 'Drohne', 15: 'Hindernis',
 };
 
-function ognSource() {
+// Modell je Gerätekennung aus der OGN-Gerätedatenbank (dort tragen es die Halter selbst ein, z. B. „DJI Matrice“)
+let ognModels = new Map();
+let ognModelsNext = 0;
+async function loadOgnModels() {
+  if (Date.now() < ognModelsNext) return;
+  ognModelsNext = Date.now() + 3600e3; // nach einem Fehler: in einer Stunde erneut
+  try {
+    const { body } = await get('https://ddb.glidernet.org/download/?t=1', { text: true, timeout: 60000 });
+    const models = new Map();
+    for (const line of body.split('\n')) {
+      const [, id, model] = line.trim().slice(1, -1).split("','");
+      if (/^[0-9A-F]{6}$/.test(id) && model && !/^(unknown|other)$/i.test(model)) models.set(id.toLowerCase(), model);
+    }
+    if (!models.size) throw new Error('leere Antwort');
+    ognModels = models;
+    ognModelsNext = Date.now() + 24 * 3600e3;
+  } catch (e) {
+    console.error('OGN-Gerätedatenbank laden fehlgeschlagen:', e.message);
+  }
+}
+
+export function ognSource() {
   return {
     id: 'ogn', name: 'OGN (FLARM)', intervalMs: 15000,
     async fetch(area) {
+      loadOgnModels(); // nicht abwarten: bis sie da ist, steht dort die Geräteart
       const dLat = area.radiusKm / 111;
       const dLon = area.radiusKm / (111 * Math.cos((area.lat * Math.PI) / 180));
       const url = `https://live.glidernet.org/lxml.php?a=0&b=${f4(area.lat + dLat)}&c=${f4(area.lat - dLat)}&d=${f4(area.lon + dLon)}&e=${f4(area.lon - dLon)}`;
@@ -140,7 +162,7 @@ function ognSource() {
           cn: anon ? null : f[2],
           reg: regLooksLikeId ? null : f[3],
           icaoType: null,
-          desc: OGN_TYPES[type] || null,
+          desc: ognModels.get(icao) || OGN_TYPES[type] || null,
           lat: Number(f[0]),
           lon: Number(f[1]),
           altFt: Number(f[4]) * 3.28084,

@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { normReadsb } from '../server/sources.js';
+import { normReadsb, ognSource } from '../server/sources.js';
 
 test('Werte fremder Datenquellen: nur echte Zahlen, Texte und Hex-Codes', () => {
   const a = { hex: '3c6444', lat: 50, lon: 8, flight: 'DLH1 ', gs: 400, seen_pos: 1 };
@@ -15,6 +15,22 @@ test('Werte fremder Datenquellen: nur echte Zahlen, Texte und Hex-Codes', () => 
   assert.equal(normReadsb({ ...a, lat: '50' }, 0, 'x'), null);
   const bad = normReadsb({ ...a, mach: '<img>', track: '<img>', true_heading: 90, flight: 5 }, 0, 'x');
   assert.deepEqual([bad.mach, bad.track, bad.callsign], [null, 90, null]);
+});
+
+test('OGN: Modell aus der Gerätedatenbank, sonst die Geräteart', async t => {
+  const ddb = "#DEVICE_TYPE,DEVICE_ID,AIRCRAFT_MODEL,REGISTRATION,CN,TRACKED,IDENTIFIED,AIRCRAFT_TYPE\r\n'O','F5DD24','DJI Matrice','NH TD','','Y','Y','5'\r\n'F','F5DD25','Unknown','','','Y','Y','5'\r\n";
+  const m = (icao, hash) => `<m a="49.8,8.5,TD,NH TD,173,21:32:39,21,181,35,0.0,13,RDRH,${icao},${hash}"/>`;
+  let ddbCalls = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).includes('ddb.')) { ddbCalls++; return new Response(ddb); }
+    return new Response(m('F5DD24', 'a1') + m('F5DD25', 'a2') + m('0', 'a3'));
+  });
+  const src = ognSource();
+  const area = { lat: 49.8, lon: 8.5, radiusKm: 20 };
+  await src.fetch(area);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual((await src.fetch(area)).list.map(a => a.desc), ['DJI Matrice', 'Drohne', 'Drohne']);
+  assert.equal(ddbCalls, 1, 'nur einmal am Tag laden');
 });
 
 test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', async t => {

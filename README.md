@@ -80,7 +80,7 @@ Designs: **Nacht** (modern, dunkel) · **Phosphor** (grüner Röhrenradar) · **
 |---|---|---|
 | adsb.fi | ADS-B + MLAT, **ungefiltert** | Hauptquelle, alle 5 s |
 | adsb.lol | ADS-B + MLAT, **ungefiltert** | 500 Abfragen/Tag → ca. alle 3 min als Ergänzung |
-| OGN (live.glidernet.org) | **FLARM**: Segelflieger, UL, Kleinflugzeuge, Hubschrauber | fehlt bei FR24 meist komplett |
+| OGN (live.glidernet.org) | **FLARM**: Segelflieger, UL, Kleinflugzeuge, Hubschrauber, Drohnen; Modell aus der [OGN-Gerätedatenbank](https://ddb.glidernet.org) | fehlt bei FR24 meist komplett |
 | eigener Empfänger (optional) | readsb/tar1090 `aircraft.json` | `READSB_URL` setzen |
 | airplanes.live (optional) | ADS-B | blockt derzeit (HTTP 403), per `SOURCES` zuschaltbar |
 
