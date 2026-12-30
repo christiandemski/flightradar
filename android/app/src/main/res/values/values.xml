@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Flugradar</string>
+    <color name="icon_bg">#0b1a2e</color>
+    <color name="icon_fg">#ffb547</color>
+    <style name="Theme.Flugradar" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

@@ -44,6 +44,10 @@ Die Live-Karte lässt sich installieren und läuft dann im eigenen Fenster ohne 
 
 Ohne Internet zeigt die App nichts an, es gibt keinen Offline-Modus.
 
+### In Android Auto
+
+Eine eigene kleine App zeigt die Karte samt Favoriten im Auto: [android/README.md](android/README.md).
+
 Die Datenquellen fragen im Umkreis von höchstens 250 NM (ca. 460 km) ab. Ist der Ausschnitt größer, markiert ein gestrichelter Kreis den abgedeckten Bereich. Nutzer mit ähnlichem Ausschnitt teilen sich ein Abfragegebiet, insgesamt höchstens 6 Gebiete gleichzeitig. Abfragen an adsb.fi laufen gedrosselt (höchstens 1 pro Sekunde).
 
 ## Bildschirme: Ansichten & Designs
