@@ -140,7 +140,7 @@ export class Tracker {
 class Area {
   constructor(key, lat, lon, sources) {
     Object.assign(this, { key, lat, lon, radiusKm: 0, lastUsed: Date.now() });
-    this.state = sources.map(src => ({ src, nextAt: 0, inflight: false, fails: 0, lastOk: 0, lastErr: null, count: 0, maxAge: 60e3 }));
+    this.state = sources.map(src => ({ src, nextAt: 0, inflight: false, fails: 0, lastOk: 0, lastErr: null, count: 0, maxAge: src.maxAgeMs || 60e3 }));
     this.recs = new Map();     // sourceId -> Map(id -> record)
     this.trails = new Map();   // id -> { pts: [[lat, lon, altFt, t]], last }
     this.screens = new Map();  // screenId -> { cfg, stats, dirty, lastUsed }
@@ -189,12 +189,12 @@ class Area {
       for (const r of list) m.set(r.id, r);
       this.recs.set(st.src.id, m);
       const interval = nextMs || st.src.intervalMs;
-      Object.assign(st, { fails: 0, lastOk: Date.now(), lastErr: null, count: list.length, nextAt: Date.now() + interval, maxAge: Math.max(60e3, interval + 30e3) });
+      Object.assign(st, { fails: 0, lastOk: Date.now(), lastErr: null, count: list.length, nextAt: Date.now() + interval, maxAge: st.src.maxAgeMs || Math.max(60e3, interval + 30e3) });
       this.update();
     } catch (e) {
       st.fails++;
       st.lastErr = e.message;
-      let wait = Math.min(st.src.intervalMs * 2 ** st.fails, 10 * 60e3);
+      let wait = st.src.retryMs || Math.min(st.src.intervalMs * 2 ** st.fails, 10 * 60e3);
       const reset = Number(e.headers?.get?.('x-ratelimit-reset'));
       if (e.status === 429 && reset > 0) wait = reset * 1000;
       st.nextAt = Date.now() + wait;

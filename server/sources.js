@@ -134,13 +134,14 @@ async function loadOgnModels() {
 
 export function ognSource() {
   return {
-    id: 'ogn', name: 'OGN (FLARM)', intervalMs: 15000,
+    // der Dienst hängt öfter kurz und antwortet dann wieder sofort: früh abbrechen, bald erneut fragen, Positionen so lange behalten
+    id: 'ogn', name: 'OGN (FLARM)', intervalMs: 15000, retryMs: 15000, maxAgeMs: 180e3,
     async fetch(area) {
       loadOgnModels(); // nicht abwarten: bis sie da ist, steht dort die Geräteart
       const dLat = area.radiusKm / 111;
       const dLon = area.radiusKm / (111 * Math.cos((area.lat * Math.PI) / 180));
       const url = `https://live.glidernet.org/lxml.php?a=0&b=${f4(area.lat + dLat)}&c=${f4(area.lat - dLat)}&d=${f4(area.lon + dLon)}&e=${f4(area.lon - dLon)}`;
-      const { body } = await get(url, { text: true });
+      const { body } = await get(url, { text: true, timeout: 8000 });
       const now = Date.now();
       const list = [];
       for (const m of body.matchAll(/<m a="([^"]+)"/g)) {

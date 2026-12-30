@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { normReadsb, ognSource } from '../server/sources.js';
+import { Tracker } from '../server/tracker.js';
 
 test('Werte fremder Datenquellen: nur echte Zahlen, Texte und Hex-Codes', () => {
   const a = { hex: '3c6444', lat: 50, lon: 8, flight: 'DLH1 ', gs: 400, seen_pos: 1 };
@@ -31,6 +32,21 @@ test('OGN: Modell aus der Gerätedatenbank, sonst die Geräteart', async t => {
   await new Promise(r => setImmediate(r));
   assert.deepEqual((await src.fetch(area)).list.map(a => a.desc), ['DJI Matrice', 'Drohne', 'Drohne']);
   assert.equal(ddbCalls, 1, 'nur einmal am Tag laden');
+});
+
+test('OGN hängt: Drohne bleibt stehen, nächster Versuch kommt bald', async t => {
+  const src = ognSource();
+  const tracker = new Tracker([src]);
+  t.after(() => clearInterval(tracker.timer));
+  const area = tracker.liveArea(49.8, 8.5, 20);
+  const st = area.state[0];
+  src.fetch = async () => ({ list: [{ id: 'f5dd24', lat: 49.8, lon: 8.5, posTime: Date.now() - 100e3, source: 'ogn', kind: 'flarm' }] });
+  await area.poll(st);
+  src.fetch = async () => { throw new Error('Timeout'); };
+  for (let i = 0; i < 6; i++) await area.poll(st);
+  assert.ok(st.nextAt - Date.now() <= 15e3);
+  area.update();
+  assert.equal(area.merged.length, 1);
 });
 
 test('Server: Absturz, Standortdaten, Vorschau, Schreibschutz, defekte Datei', async t => {
